@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Motor Pump Real-Time Fault Detection</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="edge-impulse-standalone.js"></script>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', system-ui, sans-serif; }
+    body { margin: 0; padding: 20px; background: #0f172a; color: #e2e8f0; }
+    .container { max-width: 1100px; margin: 0 auto; }
+    h1 { margin: 0 0 4px; font-size: 1.6rem; }
+    .subtitle { color: #94a3b8; margin-bottom: 18px; font-size: 0.95rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 18px; }
+    button, select, label.btn {
+      background: #2563eb; color: #fff; border: none; padding: 10px 16px;
+      border-radius: 8px; font-weight: 600; cursor: pointer; font-size: 0.9rem;
+    }
+    button:hover, label.btn:hover { background: #1d4ed8; }
+    button.secondary { background: #334155; }
+    button.secondary:hover { background: #475569; }
+    button.danger { background: #dc2626; }
+    select { background: #1e293b; border: 1px solid #475569; font-weight: 500; }
+    input[type="file"] { display: none; }
+    .banner {
+      padding: 20px 24px; border-radius: 12px; margin-bottom: 18px;
+      display: flex; justify-content: space-between; align-items: center;
+      background: #1e293b; border-left: 8px solid #64748b; transition: all 0.2s;
+    }
+    .banner.normal { background: #064e3b; border-left-color: #10b981; }
+    .banner.restrict { background: #78350f; border-left-color: #f59e0b; }
+    .banner.loose { background: #7f1d1d; border-left-color: #ef4444; }
+    .status-label { font-size: 2rem; font-weight: 800; letter-spacing: 0.5px; }
+    .status-meta { text-align: right; color: #cbd5e1; font-size: 0.95rem; }
+    .grid { display: grid; grid-template-columns: 2fr 1fr; gap: 18px; margin-bottom: 18px; }
+    @media (max-width: 850px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #1e293b; border-radius: 12px; padding: 16px; }
+    .card h2 { margin: 0 0 12px; font-size: 1rem; color: #cbd5e1; }
+    .bar-row { margin-bottom: 12px; }
+    .bar-head { display: flex; justify-content: space-between; font-size: 0.85rem; margin-bottom: 4px; }
+    .bar-track { background: #0f172a; border-radius: 6px; height: 14px; overflow: hidden; }
+    .bar-fill { height: 100%; width: 0%; background: #38bdf8; transition: width 0.2s; }
+    .rms-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 16px; }
+    .rms-box { background: #0f172a; padding: 10px; border-radius: 8px; text-align: center; }
+    .rms-box span { display: block; font-size: 0.75rem; color: #94a3b8; }
+    .rms-box strong { font-size: 1.05rem; }
+    .log { max-height: 150px; overflow-y: auto; font-family: monospace; font-size: 0.85rem; background: #0f172a; padding: 10px; border-radius: 8px; }
+    .log div { padding: 3px 0; border-bottom: 1px solid #1e293b; }
+  </style>
+</head>
+<body>
+<div class="container">
+  <h1>Electric Motor Pump — Real-Time Fault Detection</h1>
+  <div class="subtitle" id="modelInfo">Loading Edge Impulse WebAssembly model...</div>
+
+  <div class="controls">
+    <button id="btnBle">Connect WitMotion (BLE)</button>
+    <button id="btnSerial" class="secondary">Connect USB / Serial</button>
+    <select id="baudRate">
+      <option value="115200" selected>115200 baud</option>
+      <option value="9600">9600 baud</option>
+    </select>
+    <label class="btn secondary">
+      Replay CSV File
+      <input type="file" id="csvInput" accept=".csv" />
+    </label>
+    <button id="btnStop" class="danger">Stop / Disconnect</button>
+  </div>
+
+  <div class="banner" id="statusBanner">
+    <div>
+      <div style="font-size:0.8rem; text-transform:uppercase; opacity:0.8;">Motor Condition</div>
+      <div class="status-label" id="statusText">WAITING FOR DATA</div>
+    </div>
+    <div class="status-meta">
+      <div id="confidenceText">Confidence: --</div>
+      <div id="rateText">Buffer: 0 / 200 samples</div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div class="card">
+      <h2>Live 3-Axis Vibration (g)</h2>
+      <canvas id="vibChart" height="125"></canvas>
+    </div>
+    <div class="card">
+      <h2>Neural Network Confidence</h2>
+      <div id="barsContainer">Connect a sensor or load a CSV to start.</div>
+      <div class="rms-grid">
+        <div class="rms-box"><span>X AC RMS</span><strong id="rmsX">0.000 g</strong></div>
+        <div class="rms-box"><span>Y AC RMS</span><strong id="rmsY">0.000 g</strong></div>
+        <div class="rms-box"><span>Z AC RMS</span><strong id="rmsZ">0.000 g</strong></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Event Log</h2>
+    <div class="log" id="eventLog"></div>
+  </div>
+</div>
+
+<script>
+// --- 1. Edge Impulse WebAssembly Wrapper ---
+let eiReady = false;
+if (typeof Module !== 'undefined') {
+  Module.onRuntimeInitialized = () => { eiReady = true; onModelReady(); };
+}
+function waitForEI() {
+  return new Promise((resolve) => {
+    if (eiReady || (typeof Module !== 'undefined' && Module.calledRun)) {
+      eiReady = true; resolve();
+    } else {
+      const prev = Module.onRuntimeInitialized;
+      Module.onRuntimeInitialized = () => { if (prev) prev(); eiReady = true; resolve(); };
+    }
+  });
+}
+function runEI(rawData) {
+  const typed = new Float32Array(rawData);
+  const numBytes = typed.length * typed.BYTES_PER_ELEMENT;
+  const ptr = Module._malloc(numBytes);
+  const heap = new Uint8Array(Module.HEAPU8.buffer, ptr, numBytes);
+  heap.set(new Uint8Array(typed.buffer));
+  const ret = Module.run_classifier(heap.byteOffset, rawData.length, false);
+  Module._free(ptr);
+  if (ret.result !== 0) throw new Error('Classifier error code: ' + ret.result);
+  const results = [];
+  for (let i = 0; i < ret.size(); i++) {
+    const c = ret.get(i);
+    results.push({ label: c.label, value: c.value });
+    c.delete();
+  }
+  ret.delete();
+  return results;
+}
+
+// --- 2. State & Chart Setup ---
+let windowSamples = 200; // auto-updated from model properties
+const inferStep = 50;    // run inference every 50 samples (~0.5s at 100 Hz)
+let windowBuf = [];
+let samplesSinceInfer = 0;
+let lastState = '';
+let bleDevice = null, serialPort = null, serialReader = null, csvTimer = null;
+
+const ctx = document.getElementById('vibChart').getContext('2d');
+const chart = new Chart(ctx, {
+  type: 'line',
+  data: {
+    labels: Array.from({ length: 200 }, (_, i) => i),
+    datasets: [
+      { label: 'accX', data: [], borderColor: '#38bdf8', borderWidth: 1.5, pointRadius: 0 },
+      { label: 'accY', data: [], borderColor: '#f472b6', borderWidth: 1.5, pointRadius: 0 },
+      { label: 'accZ', data: [], borderColor: '#4ade80', borderWidth: 1.5, pointRadius: 0 }
+    ]
+  },
+  options: {
+    animation: false,
+    scales: {
+      x: { display: false },
+      y: { grid: { color: '#334155' }, ticks: { color: '#94a3b8' } }
+    },
+    plugins: { legend: { labels: { color: '#e2e8f0' } } }
+  }
+});
+
+function logEvent(msg) {
+  const el = document.getElementById('eventLog');
+  const time = new Date().toLocaleTimeString();
+  const row = document.createElement('div');
+  row.textContent = `[${time}] ${msg}`;
+  el.prepend(row);
+}
+
+function onModelReady() {
+  const props = Module.get_properties();
+  windowSamples = Math.round(props.input_features_count / 3);
+  document.getElementById('modelInfo').textContent =
+    `Model loaded: ${props.project_name || 'Edge Impulse WASM'} | ${props.frequency} Hz | Window: ${windowSamples} samples (${props.input_features_count} features)`;
+  logEvent('Edge Impulse WebAssembly model initialized.');
+}
+waitForEI().then(onModelReady);
+
+// --- 3. Sliding Window & Inference ---
+function calcAcRms(arr) {
+  const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
+  const sq = arr.reduce((a, b) => a + (b - mean) ** 2, 0) / arr.length;
+  return Math.sqrt(sq);
+}
+
+function pushSample(ax, ay, az) {
+  windowBuf.push([ax, ay, az]);
+  if (windowBuf.length > windowSamples) windowBuf.shift();
+  samplesSinceInfer++;
+
+  if (windowBuf.length % 10 === 0) {
+    chart.data.datasets[0].data = windowBuf.map(s => s[0]);
+    chart.data.datasets[1].data = windowBuf.map(s => s[1]);
+    chart.data.datasets[2].data = windowBuf.map(s => s[2]);
+    chart.update('none');
+    document.getElementById('rateText').textContent = `Buffer: ${windowBuf.length} / ${windowSamples} samples`;
+  }
+
+  if (eiReady && windowBuf.length === windowSamples && samplesSinceInfer >= inferStep) {
+    samplesSinceInfer = 0;
+    const flat = [];
+    for (const s of windowBuf) flat.push(s[0], s[1], s[2]);
+
+    document.getElementById('rmsX').textContent = calcAcRms(windowBuf.map(s => s[0])).toFixed(3) + ' g';
+    document.getElementById('rmsY').textContent = calcAcRms(windowBuf.map(s => s[1])).toFixed(3) + ' g';
+    document.getElementById('rmsZ').textContent = calcAcRms(windowBuf.map(s => s[2])).toFixed(3) + ' g';
+
+    const results = runEI(flat);
+    updateUI(results);
+  }
+}
+
+function updateUI(results) {
+  results.sort((a, b) => b.value - a.value);
+  const top = results[0];
+  const label = top.value >= 0.70 ? top.label.toUpperCase() : 'UNCERTAIN';
+
+  const banner = document.getElementById('statusBanner');
+  banner.className = 'banner';
+  if (label.includes('NORMAL')) banner.classList.add('normal');
+  else if (label.includes('RESTRICT')) banner.classList.add('restrict');
+  else if (label.includes('LOOSE')) banner.classList.add('loose');
+
+  document.getElementById('statusText').textContent = label;
+  document.getElementById('confidenceText').textContent = `Confidence: ${(top.value * 100).toFixed(1)}%`;
+
+  const container = document.getElementById('barsContainer');
+  container.innerHTML = results.map(r => `
+    <div class="bar-row">
+      <div class="bar-head"><span>${r.label}</span><span>${(r.value * 100).toFixed(1)}%</span></div>
+      <div class="bar-track"><div class="bar-fill" style="width:${(r.value * 100).toFixed(1)}%"></div></div>
+    </div>
+  `).join('');
+
+  if (label !== lastState) {
+    lastState = label;
+    logEvent(`State changed -> ${label} (${(top.value * 100).toFixed(1)}%)`);
+  }
+}
+
+// --- 4. Stop / Reset ---
+async function stopAll() {
+  if (csvTimer) { clearInterval(csvTimer); csvTimer = null; }
+  if (bleDevice && bleDevice.gatt.connected) { bleDevice.gatt.disconnect(); bleDevice = null; }
+  if (serialReader) { try { await serialReader.cancel(); } catch {} serialReader = null; }
+  if (serialPort) { try { await serialPort.close(); } catch {} serialPort = null; }
+  windowBuf = []; samplesSinceInfer = 0; lastState = '';
+  document.getElementById('statusBanner').className = 'banner';
+  document.getElementById('statusText').textContent = 'DISCONNECTED';
+  logEvent('Stopped active data stream.');
+}
+document.getElementById('btnStop').onclick = stopAll;
+
+// --- 5. Mode A: WitMotion Bluetooth Low Energy (WT901BLECL / WT9011DCL) ---
+document.getElementById('btnBle').onclick = async () => {
+  try {
+    await stopAll();
+    const SERVICE_UUID = '0000ffe5-0000-1000-8000-00805f9a34fb';
+    const READ_UUID    = '0000ffe4-0000-1000-8000-00805f9a34fb';
+    bleDevice = await navigator.bluetooth.requestDevice({
+      acceptAllDevices: true,
+      optionalServices: [SERVICE_UUID]
+    });
+    const server = await bleDevice.gatt.connect();
+    const service = await server.getPrimaryService(SERVICE_UUID);
+    const char = await service.getCharacteristic(READ_UUID);
+    await char.startNotifications();
+    logEvent(`Connected via BLE to ${bleDevice.name || 'WitMotion Sensor'}`);
+
+    char.addEventListener('characteristicvaluechanged', (e) => {
+      const dv = e.target.value;
+      for (let i = 0; i <= dv.byteLength - 8; i++) {
+        if (dv.getUint8(i) === 0x55 && dv.getUint8(i + 1) === 0x61) {
+          const ax = dv.getInt16(i + 2, true) / 32768 * 16;
+          const ay = dv.getInt16(i + 4, true) / 32768 * 16;
+          const az = dv.getInt16(i + 6, true) / 32768 * 16;
+          pushSample(ax, ay, az);
+          i += 19;
+        }
+      }
+    });
+  } catch (err) {
+    logEvent('BLE Error: ' + err.message);
+  }
+};
+
+// --- 6. Mode B: WitMotion USB / Bluetooth Classic Serial (COM Port) ---
+document.getElementById('btnSerial').onclick = async () => {
+  try {
+    await stopAll();
+    serialPort = await navigator.serial.requestPort();
+    const baudRate = Number(document.getElementById('baudRate').value);
+    await serialPort.open({ baudRate });
+    logEvent(`Connected via Serial at ${baudRate} baud.`);
+    serialReader = serialPort.readable.getReader();
+    let bytes = [];
+
+    while (true) {
+      const { value, done } = await serialReader.read();
+      if (done) break;
+      for (const b of value) bytes.push(b);
+      while (bytes.length >= 11) {
+        if (bytes[0] === 0x55 && bytes[1] === 0x51) {
+          const sum = bytes.slice(0, 10).reduce((a, b) => a + b, 0) & 0xFF;
+          if (sum === bytes[10]) {
+            const dv = new DataView(new Uint8Array(bytes.slice(0, 11)).buffer);
+            const ax = dv.getInt16(2, true) / 32768 * 16;
+            const ay = dv.getInt16(4, true) / 32768 * 16;
+            const az = dv.getInt16(6, true) / 32768 * 16;
+            pushSample(ax, ay, az);
+            bytes.splice(0, 11);
+            continue;
+          }
+        }
+        bytes.shift();
+      }
+    }
+  } catch (err) {
+    logEvent('Serial Error: ' + err.message);
+  }
+};
+
+// --- 7. Mode C: CSV Replay (Works with cleaned or raw WitMotion CSVs) ---
+document.getElementById('csvInput').onchange = async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  await stopAll();
+  const text = await file.text();
+  const lines = text.trim().split(/\r?\n/);
+  const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim().toLowerCase());
+  const ix = headers.findIndex(h => h.includes('accx') || h.includes('acceleration x'));
+  const iy = headers.findIndex(h => h.includes('accy') || h.includes('acceleration y'));
+  const iz = headers.findIndex(h => h.includes('accz') || h.includes('acceleration z'));
+
+  const rows = [];
+  for (let i = 1; i < lines.length; i++) {
+    const cols = lines[i].split(',');
+    const x = parseFloat(cols[ix]), y = parseFloat(cols[iy]), z = parseFloat(cols[iz]);
+    if (!isNaN(x) && !isNaN(y) && !isNaN(z)) rows.push([x, y, z]);
+  }
+  logEvent(`Replaying ${file.name} (${rows.length} samples at 100 Hz)...`);
+  let idx = 0;
+  csvTimer = setInterval(() => {
+    for (let k = 0; k < 10; k++) { // 10 samples every 100 ms = 100 Hz
+      const r = rows[idx];
+      pushSample(r[0], r[1], r[2]);
+      idx = (idx + 1) % rows.length;
+    }
+  }, 100);
+};
+</script>
+</body>
+</html>
