@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>MotorSense — Real-Time Pump Fault Detection</title>
+  <title>MotorSense — Real-Time Electric Motor Pump Diagnostics</title>
 
-  <!-- Tailwind CSS for responsive layout & spacing -->
+  <!-- Tailwind CSS for responsive Bento grid layout -->
   <script src="https://cdn.tailwindcss.com"></script>
-  <!-- Chart.js v4 for live waveform, RMS trend, anomaly trend, and validation curves -->
+  <!-- Chart.js 4.4.1 for real-time waveforms, RMS & anomaly trends, and training curves -->
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
-  <!-- Edge Impulse WebAssembly Standalone Runtime (fails gracefully if previewed without .wasm) -->
+  <!-- Edge Impulse WebAssembly Standalone Runtime (deployed in the same folder as .wasm) -->
   <script src="edge-impulse-standalone.js" onerror="window.__eiScriptMissing = true;"></script>
 
   <style>
@@ -20,48 +20,50 @@
       --bg-canvas: #f5f5f7;
       --bg-card: #ffffff;
       --bg-subtle: #f2f2f7;
-      --bg-nav: rgba(245, 245, 247, 0.78);
+      --bg-nav: rgba(245, 245, 247, 0.80);
       --border-hairline: rgba(0, 0, 0, 0.06);
       --border-strong: rgba(0, 0, 0, 0.12);
       --text-primary: #1d1d1f;
       --text-secondary: #6e6e73;
-      --text-tertiary: #a1a1a6;
+      --text-tertiary: #8e8e93;
       --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.04), 0 1px 2px rgba(0, 0, 0, 0.02);
 
-      /* Apple Semantic Accents */
-      --apple-blue: #0071e3;
-      --apple-blue-hover: #0077ed;
+      /* Apple Semantic Palette */
+      --apple-blue: #007aff;
+      --apple-blue-hover: #0066d6;
+      --apple-pink: #ff2d55;
       --apple-green: #34c759;
-      --apple-green-text: #1b7f37;
+      --apple-green-text: #1d7a36;
       --apple-green-bg: rgba(52, 199, 89, 0.14);
-      --apple-amber: #ff9f0a;
-      --apple-amber-text: #b36200;
-      --apple-amber-bg: rgba(255, 159, 10, 0.15);
+      --apple-amber: #ff9500;
+      --apple-amber-text: #b25e00;
+      --apple-amber-bg: rgba(255, 149, 0, 0.15);
       --apple-red: #ff3b30;
       --apple-red-text: #c9241b;
       --apple-red-bg: rgba(255, 59, 48, 0.14);
       --apple-purple: #af52de;
-      --apple-purple-text: #8929b8;
-      --apple-purple-bg: rgba(175, 82, 222, 0.14);
+      --apple-purple-text: #7e22a8;
+      --apple-purple-bg: rgba(175, 82, 222, 0.15);
       --apple-gray: #8e8e93;
-
-      --grid-line: rgba(0, 0, 0, 0.06);
+      --apple-gray-text: #636366;
+      --apple-gray-bg: rgba(142, 142, 147, 0.16);
+      --grid-line: rgba(0, 0, 0, 0.07);
       --seg-bg: rgba(118, 118, 128, 0.12);
       --seg-active: #ffffff;
       --seg-shadow: 0 2px 8px rgba(0, 0, 0, 0.08), 0 1px 1px rgba(0, 0, 0, 0.04);
     }
 
     [data-theme="dark"] {
-      --bg-canvas: #0b0c10;
+      --bg-canvas: #000000;
       --bg-card: #1c1c1e;
       --bg-subtle: #2c2c2e;
-      --bg-nav: rgba(11, 12, 16, 0.78);
-      --border-hairline: rgba(255, 255, 255, 0.08);
-      --border-strong: rgba(255, 255, 255, 0.15);
+      --bg-nav: rgba(20, 20, 22, 0.80);
+      --border-hairline: rgba(255, 255, 255, 0.09);
+      --border-strong: rgba(255, 255, 255, 0.16);
       --text-primary: #f5f5f7;
-      --text-secondary: #98989d;
-      --text-tertiary: #636366;
-      --shadow-card: 0 6px 28px rgba(0, 0, 0, 0.4);
+      --text-secondary: #a1a1a6;
+      --text-tertiary: #787880;
+      --shadow-card: 0 4px 24px rgba(0, 0, 0, 0.38);
 
       --apple-green-text: #30d158;
       --apple-green-bg: rgba(48, 209, 88, 0.18);
@@ -70,9 +72,10 @@
       --apple-red-text: #ff453a;
       --apple-red-bg: rgba(255, 69, 58, 0.18);
       --apple-purple-text: #bf5af2;
-      --apple-purple-bg: rgba(191, 90, 242, 0.18);
-
-      --grid-line: rgba(255, 255, 255, 0.08);
+      --apple-purple-bg: rgba(191, 90, 242, 0.20);
+      --apple-gray-text: #aeaeb2;
+      --apple-gray-bg: rgba(174, 174, 178, 0.20);
+      --grid-line: rgba(255, 255, 255, 0.09);
       --seg-bg: rgba(118, 118, 128, 0.24);
       --seg-active: #3a3a3c;
       --seg-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
@@ -92,18 +95,18 @@
       transition: background-color 0.25s ease, color 0.25s ease;
     }
 
-    /* Translucent Frosted-Glass Sticky Header */
+    /* Translucent Apple Sticky Header */
     .apple-nav {
       position: sticky;
       top: 0;
       z-index: 40;
       background: var(--bg-nav);
-      backdrop-filter: saturate(180%) blur(18px);
-      -webkit-backdrop-filter: saturate(180%) blur(18px);
+      backdrop-filter: saturate(180%) blur(20px);
+      -webkit-backdrop-filter: saturate(180%) blur(20px);
       border-bottom: 1px solid var(--border-hairline);
     }
 
-    /* Bento Card Surface */
+    /* Bento Cards */
     .bento-card {
       background: var(--bg-card);
       border-radius: 22px;
@@ -118,7 +121,7 @@
       transition: background-color 0.25s ease;
     }
 
-    /* Tabular Numeric & Monospace Typography */
+    /* Typography */
     .sf-display {
       letter-spacing: -0.025em;
       font-feature-settings: "tnum" on, "lnum" on;
@@ -162,10 +165,15 @@
     }
     .pill-btn-secondary:hover {
       border-color: var(--border-strong);
-      filter: brightness(0.96);
+      filter: brightness(0.97);
     }
     [data-theme="dark"] .pill-btn-secondary:hover {
-      filter: brightness(1.14);
+      filter: brightness(1.12);
+    }
+    .pill-btn-active {
+      background: rgba(0, 122, 255, 0.14);
+      color: var(--apple-blue);
+      border-color: rgba(0, 122, 255, 0.30);
     }
     .pill-btn-danger {
       background: var(--apple-red-bg);
@@ -179,14 +187,14 @@
     /* Apple Segmented Control */
     .segmented-control {
       display: inline-flex;
-      flex-wrap: wrap;
       padding: 3px;
       border-radius: 9999px;
       background: var(--seg-bg);
       gap: 2px;
+      flex-wrap: wrap;
     }
     .segmented-btn {
-      padding: 6px 13px;
+      padding: 5.5px 13px;
       border-radius: 9999px;
       font-size: 12.5px;
       font-weight: 500;
@@ -203,7 +211,7 @@
       box-shadow: var(--seg-shadow);
     }
 
-    /* Hero Accent Left Indicator */
+    /* Hero Status Accent Strip */
     .hero-accent {
       position: relative;
       overflow: hidden;
@@ -219,7 +227,7 @@
       transition: background-color 0.25s ease;
     }
 
-    /* Live Connection Pulse Dot */
+    /* Live Pulse Indicator */
     .status-dot {
       width: 8px;
       height: 8px;
@@ -239,17 +247,42 @@
       100% { box-shadow: 0 0 0 0 rgba(52, 199, 89, 0); }
     }
 
-    /* Smooth Progress Tracks */
+    /* Progress & Confidence Bars */
     .prob-track {
       height: 8px;
       border-radius: 9999px;
       background: var(--bg-subtle);
       overflow: hidden;
+      position: relative;
     }
     .prob-fill {
       height: 100%;
       border-radius: 9999px;
-      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.25s ease;
+      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    }
+
+    /* Anomaly Meter with Dynamic Threshold Pin */
+    .anomaly-track {
+      height: 10px;
+      border-radius: 9999px;
+      background: var(--bg-subtle);
+      position: relative;
+      overflow: visible;
+    }
+    .anomaly-fill {
+      height: 100%;
+      border-radius: 9999px;
+      transition: width 0.25s cubic-bezier(0.22, 1, 0.36, 1), background-color 0.2s ease;
+    }
+    .threshold-marker {
+      position: absolute;
+      top: -4px;
+      bottom: -4px;
+      width: 2.5px;
+      border-radius: 2px;
+      background: var(--apple-red);
+      transition: left 0.15s ease;
+      pointer-events: none;
     }
 
     /* Apple-Style Range Slider */
@@ -257,34 +290,30 @@
       -webkit-appearance: none;
       appearance: none;
       width: 100%;
-      height: 6px;
+      height: 5px;
       border-radius: 9999px;
-      background: var(--bg-subtle);
+      background: var(--seg-bg);
       outline: none;
       cursor: pointer;
     }
     input[type="range"].apple-slider::-webkit-slider-thumb {
       -webkit-appearance: none;
       appearance: none;
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       background: #ffffff;
-      border: 1px solid rgba(0, 0, 0, 0.12);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
       cursor: pointer;
-      transition: transform 0.15s ease;
-    }
-    input[type="range"].apple-slider::-webkit-slider-thumb:hover {
-      transform: scale(1.08);
     }
     input[type="range"].apple-slider::-moz-range-thumb {
-      width: 20px;
-      height: 20px;
+      width: 18px;
+      height: 18px;
       border-radius: 50%;
       background: #ffffff;
-      border: 1px solid rgba(0, 0, 0, 0.12);
-      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.18);
+      border: 1px solid rgba(0, 0, 0, 0.15);
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.22);
       cursor: pointer;
     }
 
@@ -333,18 +362,27 @@
       padding-top: 8px;
     }
 
-    /* Subtle Event Log Scrollbar */
+    /* Color-Dot Legend Pill Bar for RMS Trend */
+    .legend-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      display: inline-block;
+      flex-shrink: 0;
+    }
+
+    /* Subtle Scrollbar */
     .apple-scroll::-webkit-scrollbar { width: 5px; }
     .apple-scroll::-webkit-scrollbar-track { background: transparent; }
     .apple-scroll::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 9999px; }
 
-    /* Non-blocking Toast Banner */
+    /* Non-blocking Toast Notification (never uses alert()) */
     #toastBox {
       position: fixed;
       bottom: 24px;
       right: 24px;
       z-index: 60;
-      max-width: 350px;
+      max-width: 360px;
       background: var(--bg-card);
       color: var(--text-primary);
       border: 1px solid var(--border-strong);
@@ -367,14 +405,14 @@
 <body>
 
   <!-- ========================================================================
-       Top Frosted-Glass Sticky Navigation Bar
+       Top Translucent Sticky Header (BLE, Replay CSV, Demo, Disconnect, Theme)
        ======================================================================== -->
   <header class="apple-nav">
     <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
-      <!-- Brand Title & Dynamic Model Subtitle -->
+      <!-- Brand & Runtime Status Pill -->
       <div class="flex items-center gap-3">
-        <div class="w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm" style="background: linear-gradient(135deg, #0071e3, #5ac8fa); color: #ffffff;">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
+        <div class="w-9 h-9 rounded-2xl flex items-center justify-center shadow-sm" style="background: linear-gradient(135deg, #007aff, #5ac8fa); color: #ffffff;">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <path d="M22 12h-4l-3 9L9 3l-3 9H2"/>
           </svg>
         </div>
@@ -383,38 +421,42 @@
             <h1 class="text-[17px] font-semibold sf-display leading-tight">MotorSense</h1>
             <span id="runtimePill" class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11.5px] font-medium" style="background: var(--bg-subtle); color: var(--text-secondary);">
               <span id="statusDot" class="status-dot"></span>
-              <span id="runtimeText">Loading Model...</span>
+              <span id="runtimeText">Loading WASM...</span>
             </span>
           </div>
-          <p id="modelSubtitle" class="text-[12px] text-secondary leading-tight mt-0.5">
-            WT9011DCL-BT50 · Edge AI Monitor
-          </p>
+          <p class="text-[12px] text-secondary leading-tight mt-0.5">WT9011DCL-BT50 · Edge Impulse int8 + K-Means</p>
         </div>
       </div>
 
-      <!-- Uncluttered Header Controls (Bluetooth BLE, Replay CSV, Demo, Disconnect, Theme) -->
+      <!-- Streamlined Top Bar Controls ONLY -->
       <div class="flex items-center flex-wrap gap-2">
-        <button id="btnBle" class="pill-btn pill-btn-primary" title="Connect to WitMotion WT9011DCL-BT50 via Bluetooth">
+        <button id="btnBle" class="pill-btn pill-btn-primary" title="Connect WitMotion WT9011DCL-BT50 via Bluetooth">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
             <polyline points="6.5 6.5 17.5 17.5 12 23 12 1 17.5 6.5 6.5 17.5"/>
           </svg>
           Connect BLE
         </button>
 
-        <label class="pill-btn pill-btn-secondary" title="Replay recorded CSV file at 100 Hz">
+        <label class="pill-btn pill-btn-secondary" title="Replay recorded motor CSV at 100 Hz">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><line x1="9" y1="15" x2="15" y2="15"/>
+          </svg>
           Replay CSV
           <input type="file" id="csvInput" accept=".csv" class="hidden" />
         </label>
 
         <button id="btnDemo" class="pill-btn pill-btn-secondary" title="Toggle interactive simulation mode">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="5 3 19 12 5 21 5 3"/>
+          </svg>
           Demo
         </button>
 
-        <button id="btnDisconnect" class="pill-btn pill-btn-danger" title="Disconnect BLE or stop active stream">
+        <button id="btnDisconnect" class="pill-btn pill-btn-danger" title="Disconnect BLE or stop active replay/demo">
           Disconnect
         </button>
 
-        <button id="btnTheme" class="pill-btn pill-btn-secondary px-2.5" aria-label="Toggle Light and Dark Mode" title="Toggle Light / Dark Mode">
+        <button id="btnTheme" class="pill-btn pill-btn-secondary px-3" aria-label="Toggle Light and Dark Mode" title="Toggle Light / Dark Mode">
           <svg id="iconSun" class="hidden" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
             <circle cx="12" cy="12" r="5"/><line x1="12" y1="1" x2="12" y2="3"/><line x1="12" y1="21" x2="12" y2="23"/><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"/><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"/><line x1="1" y1="12" x2="3" y2="12"/><line x1="21" y1="12" x2="23" y2="12"/><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"/><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"/>
           </svg>
@@ -427,16 +469,16 @@
   </header>
 
   <!-- ========================================================================
-       Main Bento Grid Dashboard
+       Main Bento Dashboard Container
        ======================================================================== -->
   <main class="max-w-7xl mx-auto px-4 sm:px-6 py-6 space-y-6">
 
-    <!-- Inline Demo Simulation Bar (Toggled by "Demo" Header Button) -->
+    <!-- Interactive Demo Condition Switcher (Shown when Demo is active) -->
     <div id="demoBar" class="hidden bento-card px-4 py-3 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-2 text-[13px] font-medium">
-        <span class="inline-block w-2 h-2 rounded-full" style="background: var(--apple-blue);"></span>
-        <span>Demo Simulation Active</span>
-        <span class="text-secondary hidden md:inline">· Test every fault &amp; anomaly state live</span>
+        <span class="inline-block w-2.5 h-2.5 rounded-full" style="background: var(--apple-blue);"></span>
+        <span>Demo Mode Active</span>
+        <span class="text-secondary hidden sm:inline">· Simulate real-time motor vibration signatures at 100 Hz</span>
       </div>
       <div class="segmented-control" id="demoSegment">
         <button class="segmented-btn active" data-sim="normal">Normal</button>
@@ -447,245 +489,254 @@
     </div>
 
     <!-- ======================================================================
-         1. Hero Status Banner Card
+         1. Hero Status Bento Card (Condition, Maintenance Action & Live Metadata)
          ====================================================================== -->
     <section id="heroCard" class="bento-card hero-accent p-5 sm:p-7">
       <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
-        <!-- Left: Primary Condition & Maintenance Recommendation -->
-        <div class="lg:col-span-7">
-          <div class="flex items-center gap-2 mb-1.5">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Motor Condition</span>
+        <!-- Left: Detected Condition & Maintenance Recommendation -->
+        <div class="lg:col-span-5">
+          <div class="flex items-center gap-2 mb-1.5 flex-wrap">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Live Motor Condition</span>
             <span id="stateBadge" class="inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bg-subtle); color: var(--text-secondary);">
               Standby
             </span>
           </div>
-          <div id="statusText" class="text-2xl sm:text-4xl font-bold sf-display tracking-tight leading-tight">
-            WAITING FOR SENSOR
+          <div id="statusText" class="text-3xl sm:text-4xl font-bold sf-display tracking-tight leading-tight">
+            Ready to Monitor
           </div>
-          <p id="maintenanceNote" class="text-[14px] text-secondary mt-2 leading-snug">
-            Connect your WT9011DCL-BT50 sensor via Bluetooth, replay a CSV, or click Demo to begin live diagnostics.
+          <p id="maintenanceAction" class="text-[13px] text-secondary mt-2 leading-relaxed">
+            Action: Connect your WT9011DCL-BT50 sensor via BLE, replay a recorded CSV, or launch Demo mode.
           </p>
         </div>
 
-        <!-- Right: Confidence, Buffer Fill & Consecutive Persistence -->
-        <div class="lg:col-span-5 grid grid-cols-1 sm:grid-cols-3 gap-3 lg:border-l lg:pl-6" style="border-color: var(--border-hairline);">
-          <div class="subtle-tile p-3.5 flex flex-col justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Confidence</span>
-            <div id="confidenceText" class="text-2xl font-bold sf-display mt-1">--</div>
-            <span id="confidenceSub" class="text-[11px] text-secondary mt-0.5">Top class score</span>
-          </div>
-
-          <div class="subtle-tile p-3.5 flex flex-col justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Buffer</span>
-            <div id="bufferText" class="text-xl font-bold sf-display mt-1 sf-mono">0 / 200</div>
-            <div class="prob-track mt-2">
-              <div id="bufferBar" class="prob-fill" style="width: 0%; background: var(--apple-blue);"></div>
+        <!-- Middle: Confidence, Live Sample Rate, Buffer & Persistence -->
+        <div class="lg:col-span-3 flex flex-col justify-center gap-3 lg:border-l lg:border-r lg:px-6" style="border-color: var(--border-hairline);">
+          <div class="flex items-end justify-between gap-3">
+            <div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Confidence</div>
+              <div id="confidenceText" class="text-3xl font-bold sf-display mt-0.5">--</div>
+            </div>
+            <div class="text-right">
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Persistence</div>
+              <div id="persistenceText" class="text-[15px] font-semibold sf-mono mt-0.5">0 windows</div>
             </div>
           </div>
 
-          <div class="subtle-tile p-3.5 flex flex-col justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-secondary">Persistence</span>
-            <div id="persistenceText" class="text-lg font-bold sf-display mt-1 leading-tight">0 windows</div>
-            <span id="persistenceDuration" class="text-[11px] text-secondary mt-0.5">(0.0 s)</span>
+          <!-- Buffer Fill Bar + Live Sample Rate -->
+          <div>
+            <div class="flex items-center justify-between text-[11.5px] text-secondary mb-1.5">
+              <span>Buffer: <strong id="bufferText" class="sf-mono font-medium" style="color: var(--text-primary);">0 / 200</strong></span>
+              <span>Rate: <strong id="sampleRateText" class="sf-mono font-medium" style="color: var(--text-primary);">0 Hz</strong></span>
+            </div>
+            <div class="prob-track">
+              <div id="bufferBar" class="prob-fill" style="width: 0%; background: var(--apple-blue);"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Right: 4 Compact Live Telemetry Tiles (X/Y/Z AC RMS + Peak Freq FFT) -->
+        <div class="lg:col-span-4 grid grid-cols-2 gap-2.5">
+          <div class="subtle-tile px-3.5 py-2.5">
+            <div class="text-[11px] font-medium text-secondary">Acc X AC RMS</div>
+            <div id="rmsX" class="text-[18px] font-semibold sf-display mt-0.5">0.000 <span class="text-[12px] font-normal text-secondary">g</span></div>
+          </div>
+          <div class="subtle-tile px-3.5 py-2.5">
+            <div class="text-[11px] font-medium text-secondary">Acc Y AC RMS</div>
+            <div id="rmsY" class="text-[18px] font-semibold sf-display mt-0.5">0.000 <span class="text-[12px] font-normal text-secondary">g</span></div>
+          </div>
+          <div class="subtle-tile px-3.5 py-2.5">
+            <div class="text-[11px] font-medium text-secondary">Acc Z AC RMS</div>
+            <div id="rmsZ" class="text-[18px] font-semibold sf-display mt-0.5">0.000 <span class="text-[12px] font-normal text-secondary">g</span></div>
+          </div>
+          <div class="subtle-tile px-3.5 py-2.5">
+            <div class="text-[11px] font-medium text-secondary">Peak Freq (FFT)</div>
+            <div id="peakFreq" class="text-[18px] font-semibold sf-display mt-0.5">-- <span class="text-[12px] font-normal text-secondary">Hz</span></div>
           </div>
         </div>
       </div>
     </section>
 
     <!-- ======================================================================
-         2. Live Analytics & Side Diagnostic Cards
+         2. Main Live Analytics & Diagnostics Row (8 / 4 Bento Grid)
          ====================================================================== -->
-    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-
-      <!-- Left (8 cols): Live Analytics Card with 3-Way Segmented Control -->
+    <section class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <!-- Left Card: 3-Way Segmented Analytics Chart -->
       <div class="bento-card p-5 sm:p-6 lg:col-span-8 flex flex-col">
-        <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-3">
           <div>
-            <h2 id="analyticsTitle" class="text-[17px] font-semibold sf-display">Live Waveform</h2>
-            <p id="analyticsSub" class="text-[12.5px] text-secondary">Real-time 3-axis acceleration in g (2.0 s window)</p>
+            <h2 id="signalTitle" class="text-[16px] font-semibold sf-display">Live Waveform (3-Axis Acceleration)</h2>
+            <p id="signalSub" class="text-[12.5px] text-secondary">2.0-second sliding window (200 samples @ 100 Hz)</p>
           </div>
-          <div class="segmented-control" id="analyticsSegment">
-            <button class="segmented-btn active" data-tab="waveform">Live Waveform</button>
-            <button class="segmented-btn" data-tab="rms">RMS Trend</button>
-            <button class="segmented-btn" data-tab="anomaly">Anomaly Trend</button>
+          <div class="segmented-control" id="signalSegment">
+            <button class="segmented-btn active" data-view="waveform">Live Waveform</button>
+            <button class="segmented-btn" data-view="rms">Vibration Trend (RMS)</button>
+            <button class="segmented-btn" data-view="anomaly">Anomaly Trend</button>
           </div>
         </div>
 
-        <!-- Tab 1: Live 3-Axis Waveform -->
-        <div id="wrapWaveform" class="relative w-full h-[290px]">
+        <!-- Inline Point-Color Legend Bar for Tab 2: Vibration Trend (RMS) -->
+        <div id="rmsColorLegend" class="hidden flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3.5 py-2 mb-3 rounded-xl text-[12px] font-medium" style="background: var(--bg-subtle); color: var(--text-secondary);">
+          <span class="text-[11px] uppercase tracking-wider font-semibold" style="color: var(--text-primary);">Point State:</span>
+          <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background: #34c759;"></span>Normal</span>
+          <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background: #ff9500;"></span>Restrict Airflow</span>
+          <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background: #ff3b30;"></span>Loose Screw</span>
+          <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background: #af52de;"></span>Unknown Anomaly</span>
+          <span class="inline-flex items-center gap-1.5"><span class="legend-dot" style="background: #8e8e93;"></span>Uncertain</span>
+        </div>
+
+        <!-- Tab 1: Live Waveform Canvas -->
+        <div id="waveformWrap" class="relative w-full h-[310px]">
           <canvas id="vibChart"></canvas>
         </div>
 
-        <!-- Tab 2: Rolling RMS Trend -->
-        <div id="wrapRms" class="relative w-full h-[290px] hidden">
+        <!-- Tab 2: Vibration Trend (RMS) Canvas -->
+        <div id="rmsWrap" class="relative w-full h-[275px] hidden">
           <canvas id="rmsTrendChart"></canvas>
         </div>
 
-        <!-- Tab 3: Rolling K-Means Anomaly Trend -->
-        <div id="wrapAnomaly" class="relative w-full h-[290px] hidden">
+        <!-- Tab 3: Anomaly Trend Canvas -->
+        <div id="anomalyWrap" class="relative w-full h-[310px] hidden">
           <canvas id="anomalyTrendChart"></canvas>
-        </div>
-
-        <!-- Compact Live Metrics Row Beneath Chart -->
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 mt-5 pt-4 border-t" style="border-color: var(--border-hairline);">
-          <div class="subtle-tile px-3.5 py-3">
-            <div class="text-[11px] font-medium text-secondary">X AC RMS</div>
-            <div id="rmsX" class="text-[19px] font-semibold sf-display mt-0.5">0.000 <span class="text-[12px] font-normal text-secondary">g</span></div>
-          </div>
-          <div class="subtle-tile px-3.5 py-3">
-            <div class="text-[11px] font-medium text-secondary">Y AC RMS</div>
-            <div id="rmsY" class="text-[19px] font-semibold sf-display mt-0.5">0.000 <span class="text-[12px] font-normal text-secondary">g</span></div>
-          </div>
-          <div class="subtle-tile px-3.5 py-3">
-            <div class="text-[11px] font-medium text-secondary">Z AC RMS</div>
-            <div id="rmsZ" class="text-[19px] font-semibold sf-display mt-0.5">0.000 <span class="text-[12px] font-normal text-secondary">g</span></div>
-          </div>
-          <div class="subtle-tile px-3.5 py-3">
-            <div class="text-[11px] font-medium text-secondary">Peak Freq</div>
-            <div id="peakFreq" class="text-[19px] font-semibold sf-display mt-0.5">-- <span class="text-[12px] font-normal text-secondary">Hz</span></div>
-          </div>
         </div>
       </div>
 
-      <!-- Right (4 cols): Side Live Cards -->
-      <div class="lg:col-span-4 space-y-6">
-
-        <!-- Side Card A: Neural Network Confidence -->
+      <!-- Right Column: K-Means Anomaly Card + Classifier Confidence + Event Log -->
+      <div class="lg:col-span-4 flex flex-col gap-6">
+        <!-- Interactive K-Means Anomaly Detection Card -->
         <div class="bento-card p-5">
-          <h2 class="text-[15.5px] font-semibold sf-display">Neural Network Confidence</h2>
-          <p class="text-[12px] text-secondary mb-4">Updated every 0.5 s from spectral features</p>
-
-          <div id="barsContainer" class="space-y-3.5">
+          <div class="flex items-start justify-between gap-2 mb-3">
             <div>
-              <div class="flex justify-between text-[13px] font-medium mb-1.5">
-                <span>LOOSE_SCREW</span><span class="sf-mono text-secondary">0.0%</span>
-              </div>
-              <div class="prob-track"><div class="prob-fill" style="width: 0%; background: var(--apple-red);"></div></div>
+              <h2 class="text-[15.5px] font-semibold sf-display">K-Means Anomaly Detection</h2>
+              <p class="text-[12px] text-secondary">Detects unseen faults outside trained clusters</p>
             </div>
-            <div>
-              <div class="flex justify-between text-[13px] font-medium mb-1.5">
-                <span>NORMAL</span><span class="sf-mono text-secondary">0.0%</span>
-              </div>
-              <div class="prob-track"><div class="prob-fill" style="width: 0%; background: var(--apple-green);"></div></div>
-            </div>
-            <div>
-              <div class="flex justify-between text-[13px] font-medium mb-1.5">
-                <span>RESTRICT_AIRFLOW</span><span class="sf-mono text-secondary">0.0%</span>
-              </div>
-              <div class="prob-track"><div class="prob-fill" style="width: 0%; background: var(--apple-amber);"></div></div>
-            </div>
-          </div>
-        </div>
-
-        <!-- Side Card B: K-Means Anomaly Detection -->
-        <div class="bento-card p-5">
-          <div class="flex items-center justify-between gap-2 mb-3">
-            <h2 class="text-[15.5px] font-semibold sf-display">K-Means Anomaly Detection</h2>
-            <span id="anomalyPill" class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--bg-subtle); color: var(--text-secondary);">
-              Waiting
+            <span id="anomalyBadge" class="px-2.5 py-1 rounded-full text-[11px] font-semibold whitespace-nowrap" style="background: var(--apple-green-bg); color: var(--apple-green-text);">
+              Within Known Cluster
             </span>
           </div>
 
           <div class="flex items-baseline justify-between mb-2">
             <div>
-              <span id="anomalyScoreText" class="text-3xl font-bold sf-display sf-mono">0.00</span>
-              <span class="text-[12px] text-secondary ml-1">score</span>
+              <span class="text-[11px] uppercase tracking-wider font-semibold text-secondary">Live Score</span>
+              <div id="anomalyScoreText" class="text-3xl font-bold sf-display leading-tight">0.00</div>
             </div>
-            <span class="text-[12px] text-secondary sf-mono">Limit: <strong id="thresholdReadout" style="color: var(--text-primary);">0.30</strong></span>
+            <div class="text-right">
+              <span class="text-[11px] uppercase tracking-wider font-semibold text-secondary">Threshold</span>
+              <div id="thresholdDisplay" class="text-[15px] font-semibold sf-mono" style="color: var(--apple-red-text);">0.30</div>
+            </div>
           </div>
 
-          <!-- Visual Anomaly Meter -->
-          <div class="prob-track mb-4">
-            <div id="anomalyMeterBar" class="prob-fill" style="width: 0%; background: var(--apple-green);"></div>
+          <!-- Visual Anomaly Meter with Dynamic Red Threshold Pin -->
+          <div class="anomaly-track my-3">
+            <div id="anomalyBar" class="anomaly-fill" style="width: 0%; background: var(--apple-green);"></div>
+            <div id="thresholdPin" class="threshold-marker" style="left: 15%;" title="Alert Threshold"></div>
           </div>
 
-          <!-- Interactive Sensitivity Threshold Slider -->
+          <!-- Sensitivity Threshold Slider (0.00 to 2.00, step 0.05, default 0.30) -->
+          <div class="pt-1">
+            <div class="flex items-center justify-between text-[12px] text-secondary mb-1.5">
+              <label for="thresholdSlider" class="font-medium">Sensitivity Threshold</label>
+              <span class="sf-mono text-[11.5px]">0.00 – 2.00</span>
+            </div>
+            <input id="thresholdSlider" type="range" min="0" max="2.0" step="0.05" value="0.30" class="apple-slider" />
+          </div>
+        </div>
+
+        <!-- Neural Network Confidence + State Change Event Log -->
+        <div class="bento-card p-5 flex-1 flex flex-col justify-between">
           <div>
-            <div class="flex items-center justify-between text-[12px] mb-1.5">
-              <label for="thresholdSlider" class="font-medium text-secondary">Sensitivity Threshold</label>
-              <span id="thresholdValLabel" class="sf-mono font-semibold">0.30</span>
+            <h2 class="text-[15.5px] font-semibold sf-display mb-0.5">Neural Network Confidence</h2>
+            <p class="text-[12px] text-secondary mb-3.5">Class probabilities updated every 0.5 s</p>
+
+            <div id="barsContainer" class="space-y-3">
+              <div>
+                <div class="flex justify-between text-[12.5px] font-medium mb-1">
+                  <span>NORMAL</span><span class="sf-mono text-secondary">0.0%</span>
+                </div>
+                <div class="prob-track"><div class="prob-fill" style="width: 0%; background: var(--apple-green);"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-[12.5px] font-medium mb-1">
+                  <span>RESTRICT_AIRFLOW</span><span class="sf-mono text-secondary">0.0%</span>
+                </div>
+                <div class="prob-track"><div class="prob-fill" style="width: 0%; background: var(--apple-amber);"></div></div>
+              </div>
+              <div>
+                <div class="flex justify-between text-[12.5px] font-medium mb-1">
+                  <span>LOOSE_SCREW</span><span class="sf-mono text-secondary">0.0%</span>
+                </div>
+                <div class="prob-track"><div class="prob-fill" style="width: 0%; background: var(--apple-red);"></div></div>
+              </div>
             </div>
-            <input id="thresholdSlider" type="range" class="apple-slider" min="0.00" max="2.00" step="0.05" value="0.30" />
-            <div class="flex justify-between text-[10.5px] text-tertiary mt-1">
-              <span>0.00 (Strict)</span>
-              <span>2.00 (Relaxed)</span>
+          </div>
+
+          <!-- Timestamped Event Log -->
+          <div class="mt-4 pt-3.5 border-t" style="border-color: var(--border-hairline);">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11.5px] font-semibold uppercase tracking-wider text-secondary">Event Log</span>
+              <button id="btnClearLog" class="text-[11.5px] font-medium" style="color: var(--apple-blue); background: none; border: none; cursor: pointer;">Clear</button>
+            </div>
+            <div id="eventLog" class="apple-scroll h-[98px] overflow-y-auto space-y-1.5 text-[11.5px] sf-mono text-secondary pr-1">
+              <div>Waiting for telemetry stream...</div>
             </div>
           </div>
         </div>
-
-        <!-- Side Card C: Live Event Log -->
-        <div class="bento-card p-5">
-          <div class="flex items-center justify-between mb-2.5">
-            <h2 class="text-[15.5px] font-semibold sf-display">Live Event Log</h2>
-            <button id="btnClearLog" class="text-[12px] font-medium" style="color: var(--apple-blue); background: none; border: none; cursor: pointer;">
-              Clear
-            </button>
-          </div>
-          <div id="eventLog" class="apple-scroll h-[126px] overflow-y-auto space-y-1.5 text-[12px] sf-mono text-secondary pr-1">
-            <div>Waiting for sensor stream...</div>
-          </div>
-        </div>
-
       </div>
     </section>
 
     <!-- ======================================================================
-         3. Collapsible "Offline Model Validation" Bento Section
+         3. Collapsible Offline Model Validation Section (Static Benchmark)
          ====================================================================== -->
     <section class="bento-card p-5 sm:p-6">
-      <!-- Header with Static Badge & Show/Hide Toggle -->
-      <div class="flex flex-wrap items-start justify-between gap-3">
+      <div class="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div class="flex items-center flex-wrap gap-2.5">
+          <div class="flex items-center gap-2.5 flex-wrap">
             <h2 class="text-lg sm:text-xl font-bold sf-display">Offline Model Validation</h2>
-            <span class="px-2.5 py-0.5 rounded-full text-[11.5px] font-semibold" style="background: var(--bg-subtle); color: var(--text-secondary);">
-              Static Benchmark · Edge Impulse (Quantized int8)
+            <span class="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-medium" style="background: var(--bg-subtle); color: var(--text-secondary);">
+              Fixed validation results from training — does not change during live operation
             </span>
           </div>
-          <p class="text-[12.5px] text-secondary mt-1">
-            Fixed validation results from training — does not change during live operation
-          </p>
+          <p class="text-[12.5px] text-secondary mt-1">Quantized (int8) · 100 Hz · 2000 ms Window · 128-pt Spectral FFT</p>
         </div>
 
         <button id="btnToggleValidation" class="pill-btn pill-btn-secondary" aria-expanded="true">
           <span id="toggleValText">Hide</span>
-          <svg id="toggleValIcon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.2s ease;">
+          <svg id="toggleValChevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="transition: transform 0.2s ease;">
             <polyline points="18 15 12 9 6 15"/>
           </svg>
         </button>
       </div>
 
-      <!-- Collapsible Validation Body -->
-      <div id="validationBody" class="mt-5 space-y-5">
-        <!-- 4 KPI Stat Pills -->
+      <!-- Collapsible Content -->
+      <div id="validationContent" class="mt-5 space-y-5">
+        <!-- 4 Validation KPI Pills -->
         <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-          <div class="subtle-tile px-4 py-3 flex items-center justify-between">
-            <span class="text-[12px] text-secondary">Validation Accuracy</span>
-            <span class="text-[16px] font-bold sf-display" style="color: var(--apple-green-text);">100.0%</span>
+          <div class="subtle-tile px-4 py-3">
+            <div class="text-[11.5px] text-secondary font-medium">Validation Accuracy</div>
+            <div class="text-xl font-bold sf-display mt-0.5" style="color: var(--apple-green-text);">100.0%</div>
           </div>
-          <div class="subtle-tile px-4 py-3 flex items-center justify-between">
-            <span class="text-[12px] text-secondary">Loss</span>
-            <span class="text-[16px] font-bold sf-display">0.00</span>
+          <div class="subtle-tile px-4 py-3">
+            <div class="text-[11.5px] text-secondary font-medium">Validation Loss</div>
+            <div class="text-xl font-bold sf-display mt-0.5">0.00</div>
           </div>
-          <div class="subtle-tile px-4 py-3 flex items-center justify-between">
-            <span class="text-[12px] text-secondary">ROC AUC</span>
-            <span class="text-[16px] font-bold sf-display">1.00</span>
+          <div class="subtle-tile px-4 py-3">
+            <div class="text-[11.5px] text-secondary font-medium">ROC AUC</div>
+            <div class="text-xl font-bold sf-display mt-0.5">1.00</div>
           </div>
-          <div class="subtle-tile px-4 py-3 flex items-center justify-between">
-            <span class="text-[12px] text-secondary">Weighted F1</span>
-            <span class="text-[16px] font-bold sf-display">1.00</span>
+          <div class="subtle-tile px-4 py-3">
+            <div class="text-[11.5px] text-secondary font-medium">Weighted F1 Score</div>
+            <div class="text-xl font-bold sf-display mt-0.5">1.00</div>
           </div>
         </div>
 
-        <!-- 2-Column Benchmark Grid: Confusion Matrix & Training Trend -->
-        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <!-- Left: 3x3 Confusion Matrix -->
-          <div class="subtle-tile p-4 sm:p-5 flex flex-col justify-between" style="background: var(--bg-canvas);">
+        <!-- 2-Column Benchmark Grid: Confusion Matrix + Training Curves -->
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+          <!-- 3x3 Confusion Matrix -->
+          <div class="lg:col-span-5 subtle-tile p-4 sm:p-5 flex flex-col justify-between">
             <div>
               <div class="flex items-center justify-between mb-3">
                 <div>
                   <h3 class="text-[15px] font-semibold sf-display">Confusion Matrix</h3>
-                  <p class="text-[12px] text-secondary">3-class spectral classifier validation split</p>
+                  <p class="text-[12px] text-secondary">3-Class Quantized (int8) Benchmark</p>
                 </div>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold" style="background: var(--apple-green-bg); color: var(--apple-green-text);">
                   int8 Verified
@@ -693,7 +744,7 @@
               </div>
 
               <div class="overflow-x-auto">
-                <table class="cm-table" aria-label="Offline Confusion Matrix">
+                <table class="cm-table" aria-label="Offline Validation Confusion Matrix">
                   <thead>
                     <tr>
                       <th class="row-head">Actual \ Pred</th>
@@ -732,56 +783,59 @@
               </div>
             </div>
 
-            <div class="mt-3 pt-3 border-t text-[11.5px] text-secondary flex justify-between" style="border-color: var(--border-hairline);">
+            <div class="mt-4 pt-3 border-t text-[12px] text-secondary flex flex-wrap justify-between gap-2" style="border-color: var(--border-hairline);">
               <span>Precision 1.00 · Recall 1.00</span>
-              <span>100 Hz · 2000 ms · 128-pt FFT</span>
+              <span>Quantized (int8)</span>
             </div>
           </div>
 
-          <!-- Right: 60-Epoch Training Trend -->
-          <div class="subtle-tile p-4 sm:p-5 flex flex-col justify-between" style="background: var(--bg-canvas);">
-            <div>
-              <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
-                <div>
-                  <h3 class="text-[15px] font-semibold sf-display">Training Trend</h3>
-                  <p class="text-[12px] text-secondary">60 Epochs · Train vs. Validation</p>
-                </div>
-                <div class="segmented-control" id="trainSegment">
-                  <button class="segmented-btn active" data-metric="accuracy">Accuracy</button>
-                  <button class="segmented-btn" data-metric="loss">Loss</button>
-                </div>
+          <!-- Training Curves (60 Epochs — Dedicated Accuracy & Loss Charts) -->
+          <div class="lg:col-span-7 subtle-tile p-4 sm:p-5 flex flex-col justify-between">
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <div>
+                <h3 class="text-[15px] font-semibold sf-display">Training Curves (60 Epochs)</h3>
+                <p class="text-[12px] text-secondary">Train vs. Validation convergence benchmark</p>
               </div>
-
-              <div class="relative w-full h-[215px]">
-                <canvas id="trainChart"></canvas>
-              </div>
+              <span class="text-[11.5px] text-secondary">Converged by Epoch 16</span>
             </div>
 
-            <div class="mt-3 pt-3 border-t text-[11.5px] text-secondary flex justify-between" style="border-color: var(--border-hairline);">
-              <span>Converged around Epoch 15–17</span>
-              <span>Quantized (int8) + K-Means</span>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <!-- Accuracy Chart -->
+              <div class="rounded-2xl p-3" style="background: var(--bg-card); border: 1px solid var(--border-hairline);">
+                <div class="text-[12.5px] font-semibold mb-1.5">Epoch Accuracy</div>
+                <div class="relative w-full h-[200px]">
+                  <canvas id="trainAccChart"></canvas>
+                </div>
+              </div>
+
+              <!-- Loss Chart -->
+              <div class="rounded-2xl p-3" style="background: var(--bg-card); border: 1px solid var(--border-hairline);">
+                <div class="text-[12.5px] font-semibold mb-1.5">Epoch Loss</div>
+                <div class="relative w-full h-[200px]">
+                  <canvas id="trainLossChart"></canvas>
+                </div>
+              </div>
             </div>
           </div>
         </div>
       </div>
     </section>
-
   </main>
 
-  <!-- Subtle Floating Toast Notification -->
+  <!-- Subtle Apple Toast Notification -->
   <div id="toastBox" role="status" aria-live="polite"></div>
 
   <script>
-    /* ========================================================================
-       1. UI Utilities: Toast Notification, Theme Toggle & Collapsible Benchmark
-       ======================================================================== */
+    /* ==========================================================================
+       1. Toast Helper & Light/Dark Theme Sync
+       ========================================================================== */
     let toastTimer = null;
-    function showToast(message) {
-      const box = document.getElementById('toastBox');
-      box.textContent = message;
-      box.classList.add('show');
+    function showToast(msg) {
+      const el = document.getElementById('toastBox');
+      el.textContent = msg;
+      el.classList.add('show');
       clearTimeout(toastTimer);
-      toastTimer = setTimeout(() => box.classList.remove('show'), 3200);
+      toastTimer = setTimeout(() => el.classList.remove('show'), 3400);
     }
 
     function getCssVar(name) {
@@ -792,7 +846,7 @@
       document.documentElement.setAttribute('data-theme', theme);
       document.getElementById('iconSun').classList.toggle('hidden', theme === 'light');
       document.getElementById('iconMoon').classList.toggle('hidden', theme === 'dark');
-      updateChartThemeColors();
+      updateAllChartThemeColors();
     }
 
     document.getElementById('btnTheme').addEventListener('click', () => {
@@ -800,25 +854,36 @@
       applyTheme(next);
     });
 
-    // Collapsible Offline Model Validation section
+    // Collapsible Offline Model Validation toggle
+    let validationExpanded = true;
     document.getElementById('btnToggleValidation').addEventListener('click', () => {
-      const body = document.getElementById('validationBody');
-      const isHidden = body.classList.toggle('hidden');
-      document.getElementById('toggleValText').textContent = isHidden ? 'Show' : 'Hide';
-      document.getElementById('toggleValIcon').style.transform = isHidden ? 'rotate(180deg)' : 'rotate(0deg)';
-      document.getElementById('btnToggleValidation').setAttribute('aria-expanded', String(!isHidden));
+      validationExpanded = !validationExpanded;
+      document.getElementById('validationContent').classList.toggle('hidden', !validationExpanded);
+      document.getElementById('toggleValText').textContent = validationExpanded ? 'Hide' : 'Show';
+      document.getElementById('toggleValChevron').style.transform = validationExpanded ? 'rotate(0deg)' : 'rotate(180deg)';
+      document.getElementById('btnToggleValidation').setAttribute('aria-expanded', String(validationExpanded));
     });
 
-    /* ========================================================================
-       2. Edge Impulse WebAssembly Integration (Classifier + K-Means Anomaly)
-       ======================================================================== */
+    /* ==========================================================================
+       2. Edge Impulse WebAssembly Wrapper (Classifier + K-Means Anomaly)
+       ========================================================================== */
     let eiReady = false;
-    let windowSamples = 200; // Default 2.0 s at 100 Hz; auto-read from WASM properties
-    const inferStep = 50;    // Run inference every 50 samples (~0.5 s)
+    let windowSamples = 200; // Default 200 samples (600 features = 2.0s @ 100 Hz)
+    let modelFreq = 100;
+    const inferStep = 50;    // Run inference every 50 samples (~0.5s)
 
-    function setRuntimeBadge(label, isLive) {
-      document.getElementById('runtimeText').textContent = label;
-      document.getElementById('statusDot').classList.toggle('live', Boolean(isLive));
+    function setRuntimeStatus(text, isLive = false) {
+      document.getElementById('runtimeText').textContent = text;
+      document.getElementById('statusDot').classList.toggle('live', isLive);
+    }
+
+    function buildWaveformLabels(count, fs) {
+      const labels = [];
+      for (let i = 0; i < count; i++) {
+        const secs = -((count - 1 - i) / fs);
+        labels.push(Math.abs(secs) < 0.005 ? '0.0s' : secs.toFixed(1) + 's');
+      }
+      return labels;
     }
 
     function onModelReady() {
@@ -827,170 +892,269 @@
         if (props && props.input_features_count) {
           windowSamples = Math.round(props.input_features_count / 3);
         }
-        const freq = (props && props.frequency) ? props.frequency : 100;
-        const projName = (props && props.project_name) ? props.project_name : 'Edge Impulse int8';
-        setRuntimeBadge(`WASM Ready · ${freq} Hz`, true);
-        document.getElementById('modelSubtitle').textContent =
-          `WT9011DCL-BT50 · ${projName} (${windowSamples} samples)`;
+        if (props && props.frequency) {
+          modelFreq = props.frequency;
+        }
+        vibChart.data.labels = buildWaveformLabels(windowSamples, modelFreq);
+        vibChart.update('none');
         document.getElementById('bufferText').textContent = `0 / ${windowSamples}`;
-        logEvent(`Edge Impulse WASM loaded (${freq} Hz, ${windowSamples} samples/window).`);
+        setRuntimeStatus(`WASM Ready · ${modelFreq} Hz`, true);
+        logEvent(`Edge Impulse WASM loaded (${windowSamples} samples/window @ ${modelFreq} Hz).`);
       } catch (err) {
-        setRuntimeBadge('WASM Ready · 100 Hz', true);
+        setRuntimeStatus('WASM Ready · 100 Hz', true);
       }
     }
 
     function initEdgeImpulse() {
-      if (typeof Module !== 'undefined' && !window.__eiScriptMissing) {
+      if (typeof Module !== 'undefined') {
         if (Module.calledRun) {
           eiReady = true;
           onModelReady();
         } else {
-          const prevInit = Module.onRuntimeInitialized;
+          const prev = Module.onRuntimeInitialized;
           Module.onRuntimeInitialized = () => {
-            if (prevInit) prevInit();
+            if (prev) prev();
             eiReady = true;
             onModelReady();
           };
         }
       } else {
         eiReady = false;
-        setRuntimeBadge('Preview Mode', false);
-        logEvent('WASM bundle not found locally — Demo simulation fallback ready.');
+        setRuntimeStatus('Preview Mode · Local Fallback', false);
+        logEvent('WASM files not detected locally — Demo/Preview fallback active.');
       }
     }
 
     /**
-     * Runs the compiled Edge Impulse WebAssembly classifier and K-Means anomaly detector.
-     * Allocates input Float32Array on the WASM heap, frees it safely, and cleans Embind objects.
+     * Runs Edge Impulse Module.run_classifier() and returns both class probabilities
+     * and the K-Means anomaly score (ret.anomaly).
      */
-    function runEI(flatData) {
-      const typed = new Float32Array(flatData);
+    function runEI(rawData) {
+      const typed = new Float32Array(rawData);
       const numBytes = typed.length * typed.BYTES_PER_ELEMENT;
       const ptr = Module._malloc(numBytes);
-      let ret = null;
-      try {
-        const heap = new Uint8Array(Module.HEAPU8.buffer, ptr, numBytes);
-        heap.set(new Uint8Array(typed.buffer));
-        ret = Module.run_classifier(heap.byteOffset, flatData.length, false);
-        if (ret.result !== 0) {
-          throw new Error('Classifier returned error code ' + ret.result);
-        }
-        const results = [];
-        for (let i = 0; i < ret.size(); i++) {
-          const c = ret.get(i);
-          results.push({ label: c.label, value: c.value });
-          c.delete();
-        }
-        const anomaly = typeof ret.anomaly === 'number' ? ret.anomaly : 0;
-        return { results, anomaly };
-      } finally {
-        if (ret) ret.delete();
-        Module._free(ptr);
+      const heap = new Uint8Array(Module.HEAPU8.buffer, ptr, numBytes);
+      heap.set(new Uint8Array(typed.buffer));
+      const ret = Module.run_classifier(heap.byteOffset, rawData.length, false);
+      Module._free(ptr);
+      if (ret.result !== 0) {
+        throw new Error('Classifier error code: ' + ret.result);
       }
+      const results = [];
+      for (let i = 0; i < ret.size(); i++) {
+        const c = ret.get(i);
+        results.push({ label: c.label, value: c.value });
+        c.delete();
+      }
+      const anomaly = typeof ret.anomaly === 'number' && !isNaN(ret.anomaly) ? ret.anomaly : 0.0;
+      ret.delete();
+      return { results, anomaly };
     }
 
     /**
-     * Standalone preview fallback used ONLY when edge-impulse-standalone.js is not present.
-     * Mirrors the motor's real physical vibration characteristics across all 4 states.
+     * Fallback spectral & anomaly model used ONLY when edge-impulse-standalone.js is absent
+     * (e.g., standalone browser preview before placing next to .wasm files).
      */
-    function runFallbackInference(rX, rY, rZ, peakHz) {
-      const totalRms = Math.sqrt(rX * rX + rY * rY + rZ * rZ);
+    function runFallbackClassifier(rmsX, rmsY, rmsZ, peakHz, maxPeakMag) {
+      const totalRms = Math.sqrt(rmsX * rmsX + rmsY * rmsY + rmsZ * rmsZ);
 
-      // High-energy chaotic signature -> Unknown Anomaly
-      if (totalRms > 0.165 || demoModeState === 'unknown_anomaly') {
-        const anomaly = 0.88 + Math.random() * 0.42;
+      // Detect broadband / high-energy unknown anomaly signature
+      if (totalRms > 0.19 || maxPeakMag > 0.48 || (peakHz < 26 && totalRms > 0.09)) {
         return {
           results: [
-            { label: 'LOOSE_SCREW', value: 0.46 + Math.random() * 0.12 },
-            { label: 'RESTRICT_AIRFLOW', value: 0.31 + Math.random() * 0.08 },
-            { label: 'NORMAL', value: 0.11 }
+            { label: 'NORMAL', value: 0.24 },
+            { label: 'RESTRICT_AIRFLOW', value: 0.37 },
+            { label: 'LOOSE_SCREW', value: 0.39 }
           ],
-          anomaly
+          anomaly: Number((0.95 + Math.random() * 0.45).toFixed(3))
         };
       }
 
-      let sNormal = 0.02, sRestrict = 0.02, sLoose = 0.02;
-      if (rX > 0.056 || (peakHz >= 46.5 && rX > 0.04)) {
-        sLoose = 0.96 + Math.random() * 0.03;
-        sRestrict = (1 - sLoose) * 0.65;
-        sNormal = Math.max(0, 1 - sLoose - sRestrict);
-      } else if (peakHz < 39.0 || (rX > 0.030 && rX <= 0.056)) {
-        sRestrict = 0.95 + Math.random() * 0.04;
-        sLoose = (1 - sRestrict) * 0.55;
-        sNormal = Math.max(0, 1 - sRestrict - sLoose);
-      } else {
-        sNormal = 0.97 + Math.random() * 0.025;
-        sRestrict = (1 - sNormal) * 0.6;
-        sLoose = Math.max(0, 1 - sNormal - sRestrict);
+      if (rmsX > 0.056 || (peakHz >= 46.5 && rmsX > 0.040)) {
+        const sLoose = 0.965 + Math.random() * 0.025;
+        const sRestrict = (1 - sLoose) * 0.6;
+        return {
+          results: [
+            { label: 'NORMAL', value: Math.max(0, 1 - sLoose - sRestrict) },
+            { label: 'RESTRICT_AIRFLOW', value: sRestrict },
+            { label: 'LOOSE_SCREW', value: sLoose }
+          ],
+          anomaly: Number((0.04 + Math.random() * 0.08).toFixed(3))
+        };
       }
 
+      if (peakHz < 39.0 || (rmsX > 0.030 && rmsX <= 0.056)) {
+        const sRestrict = 0.96 + Math.random() * 0.03;
+        const sLoose = (1 - sRestrict) * 0.55;
+        return {
+          results: [
+            { label: 'NORMAL', value: Math.max(0, 1 - sRestrict - sLoose) },
+            { label: 'RESTRICT_AIRFLOW', value: sRestrict },
+            { label: 'LOOSE_SCREW', value: sLoose }
+          ],
+          anomaly: Number((0.03 + Math.random() * 0.08).toFixed(3))
+        };
+      }
+
+      const sNormal = 0.975 + Math.random() * 0.02;
+      const sRestrict = (1 - sNormal) * 0.55;
       return {
         results: [
-          { label: 'LOOSE_SCREW', value: sLoose },
           { label: 'NORMAL', value: sNormal },
-          { label: 'RESTRICT_AIRFLOW', value: sRestrict }
+          { label: 'RESTRICT_AIRFLOW', value: sRestrict },
+          { label: 'LOOSE_SCREW', value: Math.max(0, 1 - sNormal - sRestrict) }
         ],
-        anomaly: 0.04 + Math.random() * 0.10
+        anomaly: Number((-0.04 + Math.random() * 0.09).toFixed(3))
       };
     }
 
-    /* ========================================================================
-       3. Live Signal Processing: AC RMS & Dominant Peak Frequency (2–50 Hz DFT)
-       ======================================================================== */
+    /* ==========================================================================
+       3. Signal Processing Utilities (AC RMS & Radix-2 Cooley-Tukey JS FFT)
+       ========================================================================== */
     function calcAcRms(arr) {
       if (!arr.length) return 0;
-      const mean = arr.reduce((a, b) => a + b, 0) / arr.length;
-      const sumSq = arr.reduce((a, b) => a + (b - mean) * (b - mean), 0);
-      return Math.sqrt(sumSq / arr.length);
+      let sum = 0;
+      for (let i = 0; i < arr.length; i++) sum += arr[i];
+      const mean = sum / arr.length;
+      let sq = 0;
+      for (let i = 0; i < arr.length; i++) {
+        const d = arr[i] - mean;
+        sq += d * d;
+      }
+      return Math.sqrt(sq / arr.length);
     }
 
     /**
-     * Computes dominant peak frequency from 2 Hz to 50 Hz (0.5 Hz resolution)
-     * on the highest-energy vibration axis at 100 Hz sampling rate.
+     * In-place Radix-2 Cooley-Tukey FFT (length must be power of 2, e.g., 256).
      */
-    function estimatePeakFreq(xs, ys, zs, rX, rY, rZ, fs = 100) {
-      let arr = ys;
-      if (rX >= rY && rX >= rZ) arr = xs;
-      else if (rZ >= rX && rZ >= rY) arr = zs;
-
-      const N = arr.length;
-      if (N < 32) return 0;
-      const mean = arr.reduce((a, b) => a + b, 0) / N;
-
-      let bestMag = 0;
-      let bestFreq = 0;
-      for (let f = 2.0; f <= 50.0; f += 0.5) {
-        let re = 0, im = 0;
-        const w = (2 * Math.PI * f) / fs;
-        for (let n = 0; n < N; n++) {
-          const val = arr[n] - mean;
-          re += val * Math.cos(w * n);
-          im -= val * Math.sin(w * n);
-        }
-        const mag = re * re + im * im;
-        if (mag > bestMag) {
-          bestMag = mag;
-          bestFreq = f;
+    function fftRadix2(re, im) {
+      const n = re.length;
+      for (let i = 1, j = 0; i < n; i++) {
+        let bit = n >> 1;
+        for (; j & bit; bit >>= 1) j ^= bit;
+        j ^= bit;
+        if (i < j) {
+          [re[i], re[j]] = [re[j], re[i]];
+          [im[i], im[j]] = [im[j], im[i]];
         }
       }
-      return bestFreq;
+      for (let len = 2; len <= n; len <<= 1) {
+        const ang = (-2 * Math.PI) / len;
+        const wLenRe = Math.cos(ang);
+        const wLenIm = Math.sin(ang);
+        for (let i = 0; i < n; i += len) {
+          let wRe = 1, wIm = 0;
+          const half = len >> 1;
+          for (let j = 0; j < half; j++) {
+            const uRe = re[i + j];
+            const uIm = im[i + j];
+            const vRe = re[i + j + half] * wRe - im[i + j + half] * wIm;
+            const vIm = re[i + j + half] * wIm + im[i + j + half] * wRe;
+            re[i + j] = uRe + vRe;
+            im[i + j] = uIm + vIm;
+            re[i + j + half] = uRe - vRe;
+            im[i + j + half] = uIm - vIm;
+            const nextWRe = wRe * wLenRe - wIm * wLenIm;
+            wIm = wRe * wLenIm + wIm * wLenRe;
+            wRe = nextWRe;
+          }
+        }
+      }
     }
 
-    /* ========================================================================
-       4. Chart.js Setup: Waveform, RMS Trend, Anomaly Trend, Training Curves
-       ======================================================================== */
-    const MAX_TREND_POINTS = 60;
-    let anomalyThreshold = 0.30;
+    /**
+     * Estimates dominant vibration frequency (Hz) via 256-point Hann-windowed FFT
+     * across combined 3-axis AC energy (search band: 5 Hz to Nyquist).
+     */
+    function computePeakFreqFFT(xs, ys, zs, fs = 100) {
+      const N = xs.length;
+      if (N < 32) return 0;
+      const fftSize = 256;
+      const powerSum = new Float64Array(fftSize >> 1);
+      const axes = [xs, ys, zs];
 
-    // 4A. Live 3-Axis Waveform Chart
+      for (const axis of axes) {
+        let mean = 0;
+        for (let i = 0; i < N; i++) mean += axis[i];
+        mean /= N;
+
+        const re = new Float64Array(fftSize);
+        const im = new Float64Array(fftSize);
+        const len = Math.min(N, fftSize);
+        for (let i = 0; i < len; i++) {
+          const hann = 0.5 * (1 - Math.cos((2 * Math.PI * i) / (len - 1)));
+          re[i] = (axis[i] - mean) * hann;
+        }
+        fftRadix2(re, im);
+        for (let k = 1; k < (fftSize >> 1); k++) {
+          powerSum[k] += re[k] * re[k] + im[k] * im[k];
+        }
+      }
+
+      const binHz = fs / fftSize;
+      const minBin = Math.max(1, Math.floor(5 / binHz));
+      let bestBin = minBin;
+      let bestPow = -1;
+      for (let k = minBin; k < (fftSize >> 1); k++) {
+        if (powerSum[k] > bestPow) {
+          bestPow = powerSum[k];
+          bestBin = k;
+        }
+      }
+
+      // Parabolic interpolation for sub-bin accuracy
+      if (bestBin > 1 && bestBin < (fftSize >> 1) - 1) {
+        const a = powerSum[bestBin - 1];
+        const b = powerSum[bestBin];
+        const c = powerSum[bestBin + 1];
+        const denom = (a - 2 * b + c);
+        if (Math.abs(denom) > 1e-12) {
+          const delta = 0.5 * (a - c) / denom;
+          return Math.max(0, Math.min(fs / 2, (bestBin + delta) * binHz));
+        }
+      }
+      return bestBin * binHz;
+    }
+
+    /* ==========================================================================
+       4. Chart.js Instances (Explicit Legends & X/Y Axis Titles on Every Chart)
+       ========================================================================== */
+    function commonLegendConfig() {
+      return {
+        display: true,
+        position: 'top',
+        align: 'end',
+        labels: {
+          usePointStyle: true,
+          pointStyle: 'circle',
+          boxWidth: 8,
+          boxHeight: 8,
+          padding: 14,
+          color: getCssVar('--text-primary'),
+          font: { size: 12, weight: '500' }
+        }
+      };
+    }
+
+    function axisTitleConfig(text) {
+      return {
+        display: true,
+        text,
+        color: getCssVar('--text-secondary'),
+        font: { size: 12, weight: '600' },
+        padding: { top: 6, bottom: 4 }
+      };
+    }
+
+    // Tab 1: Live Waveform Chart
     const vibChart = new Chart(document.getElementById('vibChart').getContext('2d'), {
       type: 'line',
       data: {
-        labels: Array.from({ length: 200 }, (_, i) => i),
+        labels: buildWaveformLabels(windowSamples, modelFreq),
         datasets: [
-          { label: 'accX', data: [], borderColor: '#0071e3', borderWidth: 1.75, pointRadius: 0, tension: 0.2 },
-          { label: 'accY', data: [], borderColor: '#af52de', borderWidth: 1.75, pointRadius: 0, tension: 0.2 },
-          { label: 'accZ', data: [], borderColor: '#34c759', borderWidth: 1.75, pointRadius: 0, tension: 0.2 }
+          { label: 'Acc X (g)', data: [], borderColor: '#007aff', backgroundColor: '#007aff', borderWidth: 1.8, pointRadius: 0, tension: 0.15 },
+          { label: 'Acc Y (g)', data: [], borderColor: '#ff2d55', backgroundColor: '#ff2d55', borderWidth: 1.8, pointRadius: 0, tension: 0.15 },
+          { label: 'Acc Z (g)', data: [], borderColor: '#34c759', backgroundColor: '#34c759', borderWidth: 1.8, pointRadius: 0, tension: 0.15 }
         ]
       },
       options: {
@@ -999,47 +1163,73 @@
         animation: false,
         interaction: { mode: 'none' },
         scales: {
-          x: { display: false },
+          x: {
+            display: true,
+            grid: { display: false },
+            title: axisTitleConfig('Time (seconds)'),
+            ticks: {
+              color: getCssVar('--text-secondary'),
+              font: { size: 11 },
+              autoSkip: false,
+              maxRotation: 0,
+              callback: function(value, index) {
+                const total = this.chart.data.labels.length;
+                if (index === 0 || index === total - 1 || index === Math.round(total * 0.25) || index === Math.round(total * 0.5) || index === Math.round(total * 0.75)) {
+                  return this.chart.data.labels[index];
+                }
+                return '';
+              }
+            }
+          },
           y: {
+            display: true,
             grid: { color: getCssVar('--grid-line') },
+            title: axisTitleConfig('Acceleration (g)'),
             ticks: { color: getCssVar('--text-secondary'), font: { size: 11 } }
           }
         },
         plugins: {
-          legend: {
-            position: 'top',
-            align: 'end',
-            labels: {
-              usePointStyle: true,
-              pointStyle: 'circle',
-              boxWidth: 7,
-              color: getCssVar('--text-secondary'),
-              font: { size: 12, weight: '500' }
-            }
-          }
+          legend: commonLegendConfig()
         }
       }
     });
 
-    // 4B. Rolling Combined AC RMS Trend Chart
-    const rmsLabels = [];
-    const rmsValues = [];
+    // Shared rolling window state for Trend Tabs (60 windows = ~30s)
+    const MAX_TREND_POINTS = 60;
+    const trendRelLabels = [];
+    const rmsTrendValues = [];
     const rmsPointColors = [];
+    const anomalyTrendValues = [];
+    const thresholdLineValues = [];
+    let anomalyThreshold = 0.30;
 
+    function rebuildRelativeTimeLabels(count) {
+      trendRelLabels.length = 0;
+      for (let i = 0; i < count; i++) {
+        const secsAgo = (count - 1 - i) * 0.5;
+        if (secsAgo === 0) {
+          trendRelLabels.push('Now');
+        } else {
+          trendRelLabels.push(`-${Number.isInteger(secsAgo) ? secsAgo : secsAgo.toFixed(1)}s`);
+        }
+      }
+    }
+
+    // Tab 2: Vibration Trend (RMS) Chart
     const rmsTrendChart = new Chart(document.getElementById('rmsTrendChart').getContext('2d'), {
       type: 'line',
       data: {
-        labels: rmsLabels,
+        labels: trendRelLabels,
         datasets: [{
           label: 'Combined AC RMS (g)',
-          data: rmsValues,
-          borderColor: '#0071e3',
-          backgroundColor: 'rgba(0, 113, 227, 0.08)',
+          data: rmsTrendValues,
+          borderColor: '#007aff',
+          backgroundColor: 'rgba(0, 122, 255, 0.10)',
           fill: true,
           borderWidth: 2,
-          tension: 0.3,
-          pointRadius: 4,
-          pointHoverRadius: 6,
+          tension: 0.25,
+          pointRadius: 4.5,
+          pointHoverRadius: 6.5,
           pointBackgroundColor: rmsPointColors,
           pointBorderColor: rmsPointColors
         }]
@@ -1050,48 +1240,54 @@
         animation: false,
         scales: {
           x: {
+            display: true,
             grid: { display: false },
-            ticks: { color: getCssVar('--text-secondary'), maxTicksLimit: 8, font: { size: 11 } }
+            title: axisTitleConfig('Time (Latest 60 Windows)'),
+            ticks: {
+              color: getCssVar('--text-secondary'),
+              font: { size: 11 },
+              maxTicksLimit: 7,
+              maxRotation: 0
+            }
           },
           y: {
+            display: true,
             beginAtZero: true,
             grid: { color: getCssVar('--grid-line') },
+            title: axisTitleConfig('Vibration AC RMS (g)'),
             ticks: { color: getCssVar('--text-secondary'), font: { size: 11 } }
           }
         },
-        plugins: { legend: { display: false } }
+        plugins: {
+          legend: commonLegendConfig()
+        }
       }
     });
 
-    // 4C. Rolling K-Means Anomaly Trend Chart with Dynamic Dashed Threshold Line
-    const anomalyLabels = [];
-    const anomalyValues = [];
-    const anomalyThresholdLine = [];
-    const anomalyPointColors = [];
-
+    // Tab 3: Anomaly Trend Chart
     const anomalyTrendChart = new Chart(document.getElementById('anomalyTrendChart').getContext('2d'), {
       type: 'line',
       data: {
-        labels: anomalyLabels,
+        labels: trendRelLabels,
         datasets: [
           {
-            label: 'Anomaly Score',
-            data: anomalyValues,
+            label: 'K-Means Anomaly Score',
+            data: anomalyTrendValues,
             borderColor: '#af52de',
-            backgroundColor: 'rgba(175, 82, 222, 0.10)',
+            backgroundColor: 'rgba(175, 82, 222, 0.12)',
             fill: true,
-            borderWidth: 2,
-            tension: 0.3,
-            pointRadius: 4,
-            pointHoverRadius: 6,
-            pointBackgroundColor: anomalyPointColors,
-            pointBorderColor: anomalyPointColors
+            borderWidth: 2.2,
+            tension: 0.25,
+            pointRadius: 3.5,
+            pointHoverRadius: 5.5,
+            pointBackgroundColor: '#af52de'
           },
           {
-            label: 'Threshold',
-            data: anomalyThresholdLine,
+            label: 'Alert Threshold',
+            data: thresholdLineValues,
             borderColor: '#ff3b30',
-            borderWidth: 1.8,
+            backgroundColor: '#ff3b30',
+            borderWidth: 2,
             borderDash: [6, 5],
             pointRadius: 0,
             fill: false
@@ -1104,33 +1300,32 @@
         animation: false,
         scales: {
           x: {
+            display: true,
             grid: { display: false },
-            ticks: { color: getCssVar('--text-secondary'), maxTicksLimit: 8, font: { size: 11 } }
+            title: axisTitleConfig('Time (Latest 60 Windows)'),
+            ticks: {
+              color: getCssVar('--text-secondary'),
+              font: { size: 11 },
+              maxTicksLimit: 7,
+              maxRotation: 0
+            }
           },
           y: {
-            beginAtZero: true,
-            suggestedMax: 0.8,
+            display: true,
+            suggestedMin: -0.1,
+            suggestedMax: 1.0,
             grid: { color: getCssVar('--grid-line') },
+            title: axisTitleConfig('Anomaly Score'),
             ticks: { color: getCssVar('--text-secondary'), font: { size: 11 } }
           }
         },
         plugins: {
-          legend: {
-            position: 'top',
-            align: 'end',
-            labels: {
-              usePointStyle: true,
-              pointStyle: 'line',
-              boxWidth: 16,
-              color: getCssVar('--text-secondary'),
-              font: { size: 12, weight: '500' }
-            }
-          }
+          legend: commonLegendConfig()
         }
       }
     });
 
-    // 4D. Static Offline 60-Epoch Training Trend Chart
+    // Static Offline Validation Training Curves (60 Epochs)
     const epochs = Array.from({ length: 60 }, (_, i) => i + 1);
     const trainAcc = [
       0.39, 0.60, 0.63, 0.65, 0.64, 0.76, 0.83, 0.82, 0.95, 0.88,
@@ -1153,13 +1348,13 @@
       ...Array(42).fill(0.0)
     ];
 
-    const trainChart = new Chart(document.getElementById('trainChart').getContext('2d'), {
+    const trainAccChart = new Chart(document.getElementById('trainAccChart').getContext('2d'), {
       type: 'line',
       data: {
         labels: epochs,
         datasets: [
-          { label: 'Train', data: trainAcc, borderColor: '#ff6b35', borderWidth: 2, pointRadius: 0, tension: 0.25 },
-          { label: 'Validation', data: valAcc, borderColor: '#34c759', borderWidth: 2, pointRadius: 0, tension: 0.25 }
+          { label: 'Train', data: trainAcc, borderColor: '#ff6b35', backgroundColor: '#ff6b35', borderWidth: 2, pointRadius: 0, tension: 0.25 },
+          { label: 'Validation', data: valAcc, borderColor: '#34c759', backgroundColor: '#34c759', borderWidth: 2, pointRadius: 0, tension: 0.25 }
         ]
       },
       options: {
@@ -1169,113 +1364,170 @@
         scales: {
           x: {
             grid: { display: false },
-            ticks: { color: getCssVar('--text-secondary'), maxTicksLimit: 10, font: { size: 11 } },
-            title: { display: true, text: 'Epoch', color: getCssVar('--text-secondary'), font: { size: 11 } }
+            title: axisTitleConfig('Epoch'),
+            ticks: { color: getCssVar('--text-secondary'), maxTicksLimit: 7, font: { size: 10.5 } }
           },
           y: {
-            min: 0.3,
+            min: 0.0,
             max: 1.05,
             grid: { color: getCssVar('--grid-line') },
-            ticks: { color: getCssVar('--text-secondary'), font: { size: 11 } }
+            title: axisTitleConfig('Accuracy (0–1)'),
+            ticks: { color: getCssVar('--text-secondary'), font: { size: 10.5 } }
           }
         },
         plugins: {
-          legend: {
-            position: 'top',
-            align: 'end',
-            labels: {
-              usePointStyle: true,
-              pointStyle: 'circle',
-              boxWidth: 7,
-              color: getCssVar('--text-secondary'),
-              font: { size: 12, weight: '500' }
-            }
-          }
+          legend: commonLegendConfig()
         }
       }
     });
 
-    function updateChartThemeColors() {
+    const trainLossChart = new Chart(document.getElementById('trainLossChart').getContext('2d'), {
+      type: 'line',
+      data: {
+        labels: epochs,
+        datasets: [
+          { label: 'Train', data: trainLoss, borderColor: '#ff6b35', backgroundColor: '#ff6b35', borderWidth: 2, pointRadius: 0, tension: 0.25 },
+          { label: 'Validation', data: valLoss, borderColor: '#34c759', backgroundColor: '#34c759', borderWidth: 2, pointRadius: 0, tension: 0.25 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: {
+            grid: { display: false },
+            title: axisTitleConfig('Epoch'),
+            ticks: { color: getCssVar('--text-secondary'), maxTicksLimit: 7, font: { size: 10.5 } }
+          },
+          y: {
+            min: 0.0,
+            max: 1.1,
+            grid: { color: getCssVar('--grid-line') },
+            title: axisTitleConfig('Loss'),
+            ticks: { color: getCssVar('--text-secondary'), font: { size: 10.5 } }
+          }
+        },
+        plugins: {
+          legend: commonLegendConfig()
+        }
+      }
+    });
+
+    function updateAllChartThemeColors() {
       const gridColor = getCssVar('--grid-line');
       const tickColor = getCssVar('--text-secondary');
-      [vibChart, rmsTrendChart, anomalyTrendChart, trainChart].forEach((c) => {
-        if (c.options.scales.y) {
-          c.options.scales.y.grid.color = gridColor;
-          c.options.scales.y.ticks.color = tickColor;
+      const legendColor = getCssVar('--text-primary');
+
+      [vibChart, rmsTrendChart, anomalyTrendChart, trainAccChart, trainLossChart].forEach(chart => {
+        if (chart.options.scales.x) {
+          if (chart.options.scales.x.ticks) chart.options.scales.x.ticks.color = tickColor;
+          if (chart.options.scales.x.title) chart.options.scales.x.title.color = tickColor;
         }
-        if (c.options.scales.x && c.options.scales.x.ticks) {
-          c.options.scales.x.ticks.color = tickColor;
+        if (chart.options.scales.y) {
+          if (chart.options.scales.y.grid) chart.options.scales.y.grid.color = gridColor;
+          if (chart.options.scales.y.ticks) chart.options.scales.y.ticks.color = tickColor;
+          if (chart.options.scales.y.title) chart.options.scales.y.title.color = tickColor;
         }
-        if (c.options.scales.x && c.options.scales.x.title) {
-          c.options.scales.x.title.color = tickColor;
+        if (chart.options.plugins.legend && chart.options.plugins.legend.labels) {
+          chart.options.plugins.legend.labels.color = legendColor;
         }
-        if (c.options.plugins.legend && c.options.plugins.legend.labels) {
-          c.options.plugins.legend.labels.color = tickColor;
-        }
-        c.update('none');
+        chart.update('none');
       });
     }
 
-    // 3-Way Analytics Segmented Control
-    document.getElementById('analyticsSegment').addEventListener('click', (e) => {
+    // 3-Way Segmented Control: Live Waveform | Vibration Trend (RMS) | Anomaly Trend
+    document.getElementById('signalSegment').addEventListener('click', (e) => {
       const btn = e.target.closest('.segmented-btn');
       if (!btn) return;
-      document.querySelectorAll('#analyticsSegment .segmented-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('#signalSegment .segmented-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
 
-      const tab = btn.dataset.tab;
-      document.getElementById('wrapWaveform').classList.toggle('hidden', tab !== 'waveform');
-      document.getElementById('wrapRms').classList.toggle('hidden', tab !== 'rms');
-      document.getElementById('wrapAnomaly').classList.toggle('hidden', tab !== 'anomaly');
+      const view = btn.dataset.view;
+      document.getElementById('waveformWrap').classList.toggle('hidden', view !== 'waveform');
+      document.getElementById('rmsWrap').classList.toggle('hidden', view !== 'rms');
+      document.getElementById('rmsColorLegend').classList.toggle('hidden', view !== 'rms');
+      document.getElementById('anomalyWrap').classList.toggle('hidden', view !== 'anomaly');
 
-      if (tab === 'waveform') {
-        document.getElementById('analyticsTitle').textContent = 'Live Waveform';
-        document.getElementById('analyticsSub').textContent = 'Real-time 3-axis acceleration in g (2.0 s window)';
-      } else if (tab === 'rms') {
-        document.getElementById('analyticsTitle').textContent = 'RMS Trend';
-        document.getElementById('analyticsSub').textContent = 'Rolling last 60 windows of combined AC RMS · Colored by state';
+      if (view === 'waveform') {
+        document.getElementById('signalTitle').textContent = 'Live Waveform (3-Axis Acceleration)';
+        document.getElementById('signalSub').textContent = `2.0-second sliding window (${windowSamples} samples @ ${modelFreq} Hz)`;
+        vibChart.resize();
+      } else if (view === 'rms') {
+        document.getElementById('signalTitle').textContent = 'Vibration Trend (Combined AC RMS)';
+        document.getElementById('signalSub').textContent = 'Latest 60 inference windows (~30 s) · Points colored by detected motor condition';
+        rmsTrendChart.resize();
       } else {
-        document.getElementById('analyticsTitle').textContent = 'Anomaly Trend';
-        document.getElementById('analyticsSub').textContent = 'Rolling last 60 windows of K-Means anomaly score vs. threshold';
+        document.getElementById('signalTitle').textContent = 'Anomaly Trend (K-Means Distance)';
+        document.getElementById('signalSub').textContent = 'Latest 60 inference windows (~30 s) compared against your live alert threshold';
+        anomalyTrendChart.resize();
       }
     });
 
-    // Offline Training Accuracy / Loss Segmented Control
-    document.getElementById('trainSegment').addEventListener('click', (e) => {
-      const btn = e.target.closest('.segmented-btn');
-      if (!btn) return;
-      document.querySelectorAll('#trainSegment .segmented-btn').forEach(b => b.classList.remove('active'));
-      btn.classList.add('active');
-      if (btn.dataset.metric === 'accuracy') {
-        trainChart.data.datasets[0].data = trainAcc;
-        trainChart.data.datasets[1].data = valAcc;
-        trainChart.options.scales.y.min = 0.3;
-        trainChart.options.scales.y.max = 1.05;
+    /* ==========================================================================
+       5. Anomaly Sensitivity Slider & Live Threshold Sync
+       ========================================================================== */
+    let lastAnomalyScore = 0.0;
+
+    function updateAnomalyCardUI(score) {
+      lastAnomalyScore = score;
+      const isAnom = score > anomalyThreshold;
+      document.getElementById('anomalyScoreText').textContent = score.toFixed(2);
+      document.getElementById('thresholdDisplay').textContent = anomalyThreshold.toFixed(2);
+
+      // Map 0.00..2.00 onto 0..100% bar
+      const clampedScorePct = Math.max(0, Math.min(100, (Math.max(0, score) / 2.0) * 100));
+      const threshPct = Math.max(0, Math.min(100, (anomalyThreshold / 2.0) * 100));
+
+      const bar = document.getElementById('anomalyBar');
+      bar.style.width = clampedScorePct + '%';
+      bar.style.background = isAnom ? 'var(--apple-purple)' : 'var(--apple-green)';
+      document.getElementById('thresholdPin').style.left = threshPct + '%';
+
+      const badge = document.getElementById('anomalyBadge');
+      if (isAnom) {
+        badge.textContent = 'Anomaly Detected';
+        badge.style.background = 'var(--apple-purple-bg)';
+        badge.style.color = 'var(--apple-purple-text)';
       } else {
-        trainChart.data.datasets[0].data = trainLoss;
-        trainChart.data.datasets[1].data = valLoss;
-        trainChart.options.scales.y.min = 0;
-        trainChart.options.scales.y.max = 1.15;
+        badge.textContent = 'Within Known Cluster';
+        badge.style.background = 'var(--apple-green-bg)';
+        badge.style.color = 'var(--apple-green-text)';
       }
-      trainChart.update();
+    }
+
+    document.getElementById('thresholdSlider').addEventListener('input', (e) => {
+      anomalyThreshold = parseFloat(e.target.value);
+      updateAnomalyCardUI(lastAnomalyScore);
+      for (let i = 0; i < thresholdLineValues.length; i++) {
+        thresholdLineValues[i] = anomalyThreshold;
+      }
+      anomalyTrendChart.update('none');
     });
 
-    /* ========================================================================
-       5. Sliding Window State, Inference Pipeline & UI Updates
-       ======================================================================== */
+    /* ==========================================================================
+       6. Sliding Window, Live Sample Rate (Hz), Persistence & Inference Engine
+       ========================================================================== */
     let windowBuf = [];
     let samplesSinceInfer = 0;
-    let lastLoggedState = '';
-    let consecutiveState = '';
-    let consecutiveCount = 0;
-    let latestInference = null;
-
+    let lastState = '';
+    let persistenceCount = 0;
     let bleDevice = null;
     let csvTimer = null;
     let demoTimer = null;
     let demoActive = false;
     let demoModeState = 'normal';
     let demoPhase = 0;
+
+    // Rolling 1-second timestamp tracker for accurate live sample rate (Hz)
+    let sampleTimestamps = [];
+    setInterval(() => {
+      const now = performance.now();
+      while (sampleTimestamps.length && now - sampleTimestamps[0] > 1000) {
+        sampleTimestamps.shift();
+      }
+      document.getElementById('sampleRateText').textContent = `${sampleTimestamps.length} Hz`;
+    }, 250);
 
     function logEvent(msg) {
       const el = document.getElementById('eventLog');
@@ -1293,87 +1545,70 @@
       document.getElementById('eventLog').innerHTML = '<div>Log cleared.</div>';
     });
 
-    function getStateMeta(stateKey) {
-      switch (stateKey) {
-        case 'UNKNOWN_ANOMALY':
-          return {
-            title: 'UNKNOWN FAULT (ANOMALY)',
-            badge: 'Anomaly Alert',
-            recommendation: 'Unrecognized vibration signature detected — inspect pump immediately',
-            color: '#af52de',
-            bg: 'var(--apple-purple-bg)',
-            text: 'var(--apple-purple-text)'
-          };
-        case 'NORMAL':
-          return {
-            title: 'NORMAL',
-            badge: 'Healthy',
-            recommendation: 'Pump operating within healthy baseline',
-            color: '#34c759',
-            bg: 'var(--apple-green-bg)',
-            text: 'var(--apple-green-text)'
-          };
-        case 'RESTRICT_AIRFLOW':
-          return {
-            title: 'RESTRICT AIRFLOW',
-            badge: 'Airflow Warning',
-            recommendation: 'Inspect intake filter or hose for airflow obstruction',
-            color: '#ff9f0a',
-            bg: 'var(--apple-amber-bg)',
-            text: 'var(--apple-amber-text)'
-          };
-        case 'LOOSE_SCREW':
-          return {
-            title: 'LOOSE SCREW',
-            badge: 'Mechanical Fault',
-            recommendation: 'Inspect and tighten motor mounting bolts',
-            color: '#ff3b30',
-            bg: 'var(--apple-red-bg)',
-            text: 'var(--apple-red-text)'
-          };
-        default:
-          return {
-            title: 'UNCERTAIN',
-            badge: 'Low Confidence',
-            recommendation: 'Signal confidence below 70% — verify steady motor speed and sensor mounting',
-            color: '#8e8e93',
-            bg: 'var(--bg-subtle)',
-            text: 'var(--text-secondary)'
-          };
+    function getStatePresentation(stateKey) {
+      if (stateKey === 'UNKNOWN_ANOMALY') {
+        return {
+          title: 'Unknown Fault / Anomaly',
+          badge: 'Anomaly Alert',
+          color: '#af52de',
+          bg: 'var(--apple-purple-bg)',
+          text: 'var(--apple-purple-text)',
+          action: 'Action: Vibration signature falls outside all trained states. Pause pump and perform physical inspection.'
+        };
       }
+      if (stateKey === 'NORMAL') {
+        return {
+          title: 'Normal',
+          badge: 'Healthy',
+          color: '#34c759',
+          bg: 'var(--apple-green-bg)',
+          text: 'var(--apple-green-text)',
+          action: 'Action: Motor operating smoothly within healthy baseline envelope. Continue routine monitoring.'
+        };
+      }
+      if (stateKey === 'RESTRICT_AIRFLOW') {
+        return {
+          title: 'Restricted Airflow',
+          badge: 'Warning',
+          color: '#ff9500',
+          bg: 'var(--apple-amber-bg)',
+          text: 'var(--apple-amber-text)',
+          action: 'Action: Check intake hose, air filter, and outlet valves for blockage or backpressure.'
+        };
+      }
+      if (stateKey === 'LOOSE_SCREW') {
+        return {
+          title: 'Loose Screw',
+          badge: 'Fault Detected',
+          color: '#ff3b30',
+          bg: 'var(--apple-red-bg)',
+          text: 'var(--apple-red-text)',
+          action: 'Action: Power down safely, inspect chassis brackets, and tighten all motor mounting screws.'
+        };
+      }
+      return {
+        title: 'Uncertain',
+        badge: 'Low Confidence',
+        color: '#8e8e93',
+        bg: 'var(--apple-gray-bg)',
+        text: 'var(--apple-gray-text)',
+        action: 'Action: Classifier confidence is below 70% (startup transition or brief bump). Wait 2–3 seconds to stabilize.'
+      };
     }
 
-    // Sensitivity Threshold Slider live updates
-    document.getElementById('thresholdSlider').addEventListener('input', (e) => {
-      anomalyThreshold = parseFloat(e.target.value);
-      const formatted = anomalyThreshold.toFixed(2);
-      document.getElementById('thresholdValLabel').textContent = formatted;
-      document.getElementById('thresholdReadout').textContent = formatted;
-
-      // Update horizontal dashed threshold line & point colors immediately
-      for (let i = 0; i < anomalyThresholdLine.length; i++) {
-        anomalyThresholdLine[i] = anomalyThreshold;
-        anomalyPointColors[i] = anomalyValues[i] > anomalyThreshold ? '#ff3b30' : '#af52de';
-      }
-      anomalyTrendChart.options.scales.y.suggestedMax = Math.max(0.8, anomalyThreshold + 0.35);
-      anomalyTrendChart.update('none');
-
-      // Re-evaluate anomaly badge and hero alert immediately if live data exists
-      if (latestInference) {
-        renderDiagnosticCards(latestInference.results, latestInference.anomaly, false);
-      }
-    });
-
     function pushSample(ax, ay, az) {
+      sampleTimestamps.push(performance.now());
       windowBuf.push([ax, ay, az]);
       if (windowBuf.length > windowSamples) windowBuf.shift();
       samplesSinceInfer++;
 
-      // Refresh live waveform chart every 10 samples (~10 fps)
+      // Refresh Live Waveform smoothly every 10 samples (~10 fps at 100 Hz)
       if (windowBuf.length % 10 === 0) {
-        vibChart.data.datasets[0].data = windowBuf.map(s => s[0]);
-        vibChart.data.datasets[1].data = windowBuf.map(s => s[1]);
-        vibChart.data.datasets[2].data = windowBuf.map(s => s[2]);
+        const padCount = Math.max(0, windowSamples - windowBuf.length);
+        const pad = new Array(padCount).fill(null);
+        vibChart.data.datasets[0].data = pad.concat(windowBuf.map(s => s[0]));
+        vibChart.data.datasets[1].data = pad.concat(windowBuf.map(s => s[1]));
+        vibChart.data.datasets[2].data = pad.concat(windowBuf.map(s => s[2]));
         vibChart.update('none');
 
         const pct = Math.min(100, (windowBuf.length / windowSamples) * 100);
@@ -1381,7 +1616,7 @@
         document.getElementById('bufferText').textContent = `${windowBuf.length} / ${windowSamples}`;
       }
 
-      // Trigger classifier + anomaly detection every 50 samples (~0.5 s)
+      // Trigger Edge Impulse inference every 50 samples (~0.5 s) once buffer is full
       if (windowBuf.length === windowSamples && samplesSinceInfer >= inferStep) {
         samplesSinceInfer = 0;
 
@@ -1393,85 +1628,82 @@
         const rY = calcAcRms(ys);
         const rZ = calcAcRms(zs);
         const combinedRms = Math.sqrt(rX * rX + rY * rY + rZ * rZ);
-        const peakHz = estimatePeakFreq(xs, ys, zs, rX, rY, rZ, 100);
+        const peakHz = computePeakFreqFFT(xs, ys, zs, modelFreq);
+
+        let maxPeakMag = 0;
+        for (let i = 0; i < xs.length; i++) {
+          const m = Math.max(Math.abs(xs[i]), Math.abs(ys[i]), Math.abs(zs[i] - 1.0));
+          if (m > maxPeakMag) maxPeakMag = m;
+        }
 
         document.getElementById('rmsX').innerHTML = `${rX.toFixed(3)} <span class="text-[12px] font-normal text-secondary">g</span>`;
         document.getElementById('rmsY').innerHTML = `${rY.toFixed(3)} <span class="text-[12px] font-normal text-secondary">g</span>`;
         document.getElementById('rmsZ').innerHTML = `${rZ.toFixed(3)} <span class="text-[12px] font-normal text-secondary">g</span>`;
         document.getElementById('peakFreq').innerHTML = `${peakHz.toFixed(1)} <span class="text-[12px] font-normal text-secondary">Hz</span>`;
 
-        let output;
         try {
+          let output;
           if (eiReady) {
             const flat = [];
             for (const s of windowBuf) flat.push(s[0], s[1], s[2]);
             output = runEI(flat);
           } else {
-            output = runFallbackInference(rX, rY, rZ, peakHz);
+            output = runFallbackClassifier(rX, rY, rZ, peakHz, maxPeakMag);
           }
+          updateInferenceUI(output.results, output.anomaly, combinedRms);
         } catch (err) {
           logEvent('Inference error: ' + err.message);
-          return;
         }
-
-        latestInference = output;
-        const stateMeta = renderDiagnosticCards(output.results, output.anomaly, true);
-        appendTrends(combinedRms, output.anomaly, stateMeta.color);
       }
     }
 
-    function renderDiagnosticCards(results, anomaly, advancePersistence) {
+    function updateInferenceUI(results, anomalyScore, combinedRms) {
       const sorted = [...results].sort((a, b) => b.value - a.value);
       const top = sorted[0] || { label: 'UNCERTAIN', value: 0 };
-      const isAnomaly = anomaly > anomalyThreshold;
 
+      // Priority logic: Anomaly > threshold overrides classification; else require >= 70% confidence
       let stateKey = 'UNCERTAIN';
-      if (isAnomaly) {
+      if (anomalyScore > anomalyThreshold) {
         stateKey = 'UNKNOWN_ANOMALY';
       } else if (top.value >= 0.70) {
-        const upper = top.label.toUpperCase();
-        if (upper.includes('NORMAL')) stateKey = 'NORMAL';
-        else if (upper.includes('RESTRICT')) stateKey = 'RESTRICT_AIRFLOW';
-        else if (upper.includes('LOOSE')) stateKey = 'LOOSE_SCREW';
+        const up = top.label.toUpperCase();
+        if (up.includes('NORMAL')) stateKey = 'NORMAL';
+        else if (up.includes('RESTRICT')) stateKey = 'RESTRICT_AIRFLOW';
+        else if (up.includes('LOOSE')) stateKey = 'LOOSE_SCREW';
       }
 
-      const meta = getStateMeta(stateKey);
-
-      // Persistence tracking (0.5 s per inference step)
-      if (advancePersistence) {
-        if (stateKey === consecutiveState) {
-          consecutiveCount++;
-        } else {
-          consecutiveState = stateKey;
-          consecutiveCount = 1;
-        }
+      // Persistence counter (consecutive windows in the same condition)
+      if (stateKey === lastState) {
+        persistenceCount++;
+      } else {
+        persistenceCount = 1;
+        lastState = stateKey;
+        const detail = stateKey === 'UNKNOWN_ANOMALY'
+          ? `Score ${anomalyScore.toFixed(2)} > ${anomalyThreshold.toFixed(2)}`
+          : `${(top.value * 100).toFixed(1)}%`;
+        logEvent(`State -> ${stateKey} (${detail})`);
       }
-      const winLabel = consecutiveCount === 1 ? 'window' : 'windows';
-      document.getElementById('persistenceText').textContent = `${consecutiveCount} ${winLabel}`;
-      document.getElementById('persistenceDuration').textContent = `(${(consecutiveCount * 0.5).toFixed(1)} s)`;
 
-      // Update Hero Status Banner
-      document.getElementById('heroCard').style.setProperty('--hero-color', meta.color);
+      const pres = getStatePresentation(stateKey);
+
+      // Update Hero Card
+      document.getElementById('heroCard').style.setProperty('--hero-color', pres.color);
       const badge = document.getElementById('stateBadge');
-      badge.textContent = meta.badge;
-      badge.style.background = meta.bg;
-      badge.style.color = meta.text;
+      badge.textContent = pres.badge;
+      badge.style.background = pres.bg;
+      badge.style.color = pres.text;
 
-      document.getElementById('statusText').textContent = meta.title;
-      document.getElementById('maintenanceNote').textContent = meta.recommendation;
-      document.getElementById('confidenceText').textContent = `${(top.value * 100).toFixed(1)}%`;
-      document.getElementById('confidenceSub').textContent = isAnomaly
-        ? `Anomaly ${anomaly.toFixed(2)} > ${anomalyThreshold.toFixed(2)}`
-        : top.label.toUpperCase();
+      document.getElementById('statusText').textContent = pres.title;
+      document.getElementById('maintenanceAction').textContent = pres.action;
+      document.getElementById('confidenceText').textContent = stateKey === 'UNKNOWN_ANOMALY'
+        ? `Anom ${anomalyScore.toFixed(2)}`
+        : `${(top.value * 100).toFixed(1)}%`;
+      document.getElementById('persistenceText').textContent = `${persistenceCount} ${persistenceCount === 1 ? 'window' : 'windows'}`;
 
-      // Update Neural Network Confidence Bars (ordered consistently: LOOSE_SCREW, NORMAL, RESTRICT_AIRFLOW)
-      const order = ['LOOSE_SCREW', 'NORMAL', 'RESTRICT_AIRFLOW'];
-      const displayList = [...results].sort((a, b) => {
-        const ia = order.indexOf(a.label.toUpperCase());
-        const ib = order.indexOf(b.label.toUpperCase());
-        return (ia === -1 ? 99 : ia) - (ib === -1 ? 99 : ib);
-      });
+      // Update Anomaly Card
+      updateAnomalyCardUI(anomalyScore);
 
+      // Update Neural Network Confidence Bars
       const barColorFor = (lbl) => {
         const u = lbl.toUpperCase();
         if (u.includes('NORMAL')) return 'var(--apple-green)';
@@ -1480,9 +1712,9 @@
         return 'var(--apple-blue)';
       };
 
-      document.getElementById('barsContainer').innerHTML = displayList.map((r) => `
+      document.getElementById('barsContainer').innerHTML = sorted.map(r => `
         <div>
-          <div class="flex justify-between text-[13px] font-medium mb-1.5">
+          <div class="flex justify-between text-[12.5px] font-medium mb-1">
             <span>${r.label.toUpperCase()}</span>
             <span class="sf-mono text-secondary">${(r.value * 100).toFixed(1)}%</span>
           </div>
@@ -1492,129 +1724,77 @@
         </div>
       `).join('');
 
-      // Update K-Means Anomaly Detection Card
-      document.getElementById('anomalyScoreText').textContent = anomaly.toFixed(2);
-      const pill = document.getElementById('anomalyPill');
-      if (isAnomaly) {
-        pill.textContent = 'Anomaly Detected';
-        pill.style.background = 'var(--apple-purple-bg)';
-        pill.style.color = 'var(--apple-purple-text)';
-      } else {
-        pill.textContent = 'Within Known Cluster';
-        pill.style.background = 'var(--apple-green-bg)';
-        pill.style.color = 'var(--apple-green-text)';
-      }
+      // Append to Rolling 60-Window Trend Arrays
+      rmsTrendValues.push(Number(combinedRms.toFixed(4)));
+      rmsPointColors.push(pres.color);
+      anomalyTrendValues.push(Number(anomalyScore.toFixed(3)));
+      thresholdLineValues.push(anomalyThreshold);
 
-      const meterPct = Math.min(100, Math.max(0, (anomaly / 2.0) * 100));
-      const meterEl = document.getElementById('anomalyMeterBar');
-      meterEl.style.width = meterPct.toFixed(1) + '%';
-      meterEl.style.background = isAnomaly ? 'var(--apple-purple)' : 'var(--apple-green)';
-
-      // Log state transitions
-      if (advancePersistence && stateKey !== lastLoggedState) {
-        lastLoggedState = stateKey;
-        const detail = isAnomaly
-          ? `Score ${anomaly.toFixed(2)} (limit ${anomalyThreshold.toFixed(2)})`
-          : `${(top.value * 100).toFixed(1)}%`;
-        logEvent(`${meta.title} · ${detail}`);
-      }
-
-      return meta;
-    }
-
-    function appendTrends(combinedRms, anomaly, stateColor) {
-      const nowLabel = new Date().toLocaleTimeString([], { hour12: false, minute: '2-digit', second: '2-digit' });
-
-      // Append RMS Trend
-      rmsLabels.push(nowLabel);
-      rmsValues.push(Number(combinedRms.toFixed(4)));
-      rmsPointColors.push(stateColor);
-      if (rmsLabels.length > MAX_TREND_POINTS) {
-        rmsLabels.shift();
-        rmsValues.shift();
+      if (rmsTrendValues.length > MAX_TREND_POINTS) {
+        rmsTrendValues.shift();
         rmsPointColors.shift();
+        anomalyTrendValues.shift();
+        thresholdLineValues.shift();
       }
-      rmsTrendChart.update('none');
+      rebuildRelativeTimeLabels(rmsTrendValues.length);
 
-      // Append Anomaly Trend
-      anomalyLabels.push(nowLabel);
-      anomalyValues.push(Number(anomaly.toFixed(3)));
-      anomalyThresholdLine.push(anomalyThreshold);
-      anomalyPointColors.push(anomaly > anomalyThreshold ? '#ff3b30' : '#af52de');
-      if (anomalyLabels.length > MAX_TREND_POINTS) {
-        anomalyLabels.shift();
-        anomalyValues.shift();
-        anomalyThresholdLine.shift();
-        anomalyPointColors.shift();
-      }
-      anomalyTrendChart.options.scales.y.suggestedMax = Math.max(0.8, anomalyThreshold + 0.35);
+      rmsTrendChart.update('none');
       anomalyTrendChart.update('none');
     }
 
-    /* ========================================================================
-       6. Disconnect / Stop Active Stream
-       ======================================================================== */
-    function stopAll(silent = false) {
+    /* ==========================================================================
+       7. Disconnect / Stop All Active Streams
+       ========================================================================== */
+    async function stopAll(silent = false) {
       if (csvTimer) { clearInterval(csvTimer); csvTimer = null; }
       if (demoTimer) { clearInterval(demoTimer); demoTimer = null; }
       demoActive = false;
       document.getElementById('demoBar').classList.add('hidden');
+      document.getElementById('btnDemo').classList.remove('pill-btn-active');
 
       if (bleDevice && bleDevice.gatt && bleDevice.gatt.connected) {
         bleDevice.gatt.disconnect();
+        bleDevice = null;
       }
-      bleDevice = null;
 
       windowBuf = [];
       samplesSinceInfer = 0;
-      lastLoggedState = '';
-      consecutiveState = '';
-      consecutiveCount = 0;
-      latestInference = null;
+      sampleTimestamps = [];
+      lastState = '';
+      persistenceCount = 0;
 
       document.getElementById('bufferBar').style.width = '0%';
       document.getElementById('bufferText').textContent = `0 / ${windowSamples}`;
+      document.getElementById('sampleRateText').textContent = '0 Hz';
       document.getElementById('persistenceText').textContent = '0 windows';
-      document.getElementById('persistenceDuration').textContent = '(0.0 s)';
 
       if (!silent) {
         document.getElementById('heroCard').style.setProperty('--hero-color', 'var(--apple-gray)');
-        document.getElementById('statusText').textContent = 'WAITING FOR SENSOR';
-        document.getElementById('maintenanceNote').textContent =
-          'Connect your WT9011DCL-BT50 sensor via Bluetooth, replay a CSV, or click Demo to begin live diagnostics.';
-        const badge = document.getElementById('stateBadge');
-        badge.textContent = 'Standby';
-        badge.style.background = 'var(--bg-subtle)';
-        badge.style.color = 'var(--text-secondary)';
+        document.getElementById('statusText').textContent = 'Ready to Monitor';
+        document.getElementById('stateBadge').textContent = 'Standby';
+        document.getElementById('stateBadge').style.background = 'var(--bg-subtle)';
+        document.getElementById('stateBadge').style.color = 'var(--text-secondary)';
+        document.getElementById('maintenanceAction').textContent = 'Action: Connect your WT9011DCL-BT50 sensor via BLE, replay a recorded CSV, or launch Demo mode.';
         document.getElementById('confidenceText').textContent = '--';
-        document.getElementById('confidenceSub').textContent = 'Top class score';
-
-        const aPill = document.getElementById('anomalyPill');
-        aPill.textContent = 'Waiting';
-        aPill.style.background = 'var(--bg-subtle)';
-        aPill.style.color = 'var(--text-secondary)';
-        document.getElementById('anomalyScoreText').textContent = '0.00';
-        document.getElementById('anomalyMeterBar').style.width = '0%';
-
         logEvent('Disconnected / stream stopped.');
       }
     }
 
     document.getElementById('btnDisconnect').addEventListener('click', () => {
       stopAll(false);
-      showToast('Stream disconnected.');
+      showToast('Disconnected.');
     });
 
-    /* ========================================================================
-       7. WitMotion WT9011DCL-BT50 Bluetooth Low Energy (Web Bluetooth API)
-       ======================================================================== */
+    /* ==========================================================================
+       8. Mode A: WitMotion WT9011DCL-BT50 Web Bluetooth (BLE)
+       ========================================================================== */
     document.getElementById('btnBle').addEventListener('click', async () => {
       if (!navigator.bluetooth) {
-        showToast('Web Bluetooth requires Google Chrome or Microsoft Edge on HTTPS / localhost.');
+        showToast('Web Bluetooth requires Google Chrome or Microsoft Edge over HTTPS or localhost.');
         return;
       }
       try {
-        stopAll(true);
+        await stopAll(true);
         const SERVICE_UUID = '0000ffe5-0000-1000-8000-00805f9a34fb';
         const READ_UUID    = '0000ffe4-0000-1000-8000-00805f9a34fb';
 
@@ -1624,21 +1804,22 @@
         });
 
         bleDevice.addEventListener('gattserverdisconnected', () => {
-          logEvent('Bluetooth device disconnected.');
-          showToast('WT9011DCL-BT50 disconnected.');
+          logEvent('WT9011DCL-BT50 disconnected.');
+          showToast('Bluetooth sensor disconnected.');
         });
 
         const server = await bleDevice.gatt.connect();
         const service = await server.getPrimaryService(SERVICE_UUID);
-        const characteristic = await service.getCharacteristic(READ_UUID);
-        await characteristic.startNotifications();
+        const char = await service.getCharacteristic(READ_UUID);
+        await char.startNotifications();
 
-        const devName = bleDevice.name || 'WT9011DCL-BT50';
-        showToast(`Connected via BLE to ${devName}`);
-        logEvent(`BLE connected: ${devName}`);
+        const name = bleDevice.name || 'WT9011DCL-BT50';
+        showToast(`Connected via BLE to ${name}`);
+        logEvent(`BLE connected: ${name}`);
 
-        characteristic.addEventListener('characteristicvaluechanged', (event) => {
-          const dv = event.target.value;
+        // Decode WitMotion 0x55 0x61 BLE frames (int16 little-endian / 32768 * 16 g)
+        char.addEventListener('characteristicvaluechanged', (e) => {
+          const dv = e.target.value;
           for (let i = 0; i <= dv.byteLength - 8; i++) {
             if (dv.getUint8(i) === 0x55 && dv.getUint8(i + 1) === 0x61) {
               const ax = (dv.getInt16(i + 2, true) / 32768) * 16;
@@ -1657,33 +1838,28 @@
       }
     });
 
-    /* ========================================================================
-       8. CSV Replay Mode (BOM-safe, Auto-Column Detection, 100 Hz Streaming)
-       ======================================================================== */
+    /* ==========================================================================
+       9. Mode B: CSV Replay (Supports Cleaned & Raw WitMotion CSV Files @ 100 Hz)
+       ========================================================================== */
     document.getElementById('csvInput').addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
-      stopAll(true);
+      await stopAll(true);
 
       try {
         const text = await file.text();
         const lines = text.trim().split(/\r?\n/);
         if (lines.length < 2) {
-          showToast('CSV file appears empty.');
+          showToast('CSV file appears to be empty.');
           return;
         }
-
-        const headers = lines[0]
-          .replace(/^\uFEFF/, '')
-          .split(',')
-          .map(h => h.trim().toLowerCase());
-
-        const ix = headers.findIndex(h => h.includes('accx') || h.includes('acceleration x'));
-        const iy = headers.findIndex(h => h.includes('accy') || h.includes('acceleration y'));
-        const iz = headers.findIndex(h => h.includes('accz') || h.includes('acceleration z'));
+        const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim().toLowerCase());
+        const ix = headers.findIndex(h => h === 'accx' || h.includes('accx') || h.includes('acceleration x'));
+        const iy = headers.findIndex(h => h === 'accy' || h.includes('accy') || h.includes('acceleration y'));
+        const iz = headers.findIndex(h => h === 'accz' || h.includes('accz') || h.includes('acceleration z'));
 
         if (ix === -1 || iy === -1 || iz === -1) {
-          showToast('Could not detect accX / accY / accZ columns in this CSV.');
+          showToast('Could not detect accX/accY/accZ or Acceleration X(g)/Y(g)/Z(g) columns.');
           return;
         }
 
@@ -1698,13 +1874,13 @@
           }
         }
 
-        if (!rows.length) {
-          showToast('No numeric acceleration rows found in CSV.');
+        if (rows.length < 10) {
+          showToast('Not enough valid numeric rows found in CSV.');
           return;
         }
 
         showToast(`Replaying ${file.name} (${rows.length} samples @ 100 Hz)`);
-        logEvent(`CSV Replay started: ${file.name} (${rows.length} rows)`);
+        logEvent(`CSV Replay: ${file.name} (${rows.length} rows)`);
 
         let idx = 0;
         csvTimer = setInterval(() => {
@@ -1715,63 +1891,66 @@
           }
         }, 100);
       } catch (err) {
-        showToast('Failed to read CSV: ' + err.message);
+        showToast('Error reading CSV: ' + err.message);
       } finally {
         e.target.value = '';
       }
     });
 
-    /* ========================================================================
-       9. Interactive Demo Simulation Mode (4 Conditions including Anomaly)
-       ======================================================================== */
-    document.getElementById('btnDemo').addEventListener('click', () => {
+    /* ==========================================================================
+       10. Mode C: Interactive Demo Toggle (Normal, Restrict, Loose, Unknown Anomaly)
+       ========================================================================== */
+    document.getElementById('btnDemo').addEventListener('click', async () => {
       if (demoActive) {
-        stopAll(false);
-        showToast('Demo simulation stopped.');
+        await stopAll(false);
+        showToast('Demo mode stopped.');
         return;
       }
 
-      stopAll(true);
+      await stopAll(true);
       demoActive = true;
       demoModeState = 'normal';
       document.getElementById('demoBar').classList.remove('hidden');
-      document.querySelectorAll('#demoSegment .segmented-btn').forEach((b) => {
+      document.getElementById('btnDemo').classList.add('pill-btn-active');
+      document.querySelectorAll('#demoSegment .segmented-btn').forEach(b => {
         b.classList.toggle('active', b.dataset.sim === 'normal');
       });
 
-      showToast('Demo started — switch states using the simulation bar.');
+      showToast('Demo started — test Normal, Restrict Airflow, Loose Screw, or Unknown Anomaly.');
       logEvent('Demo simulation started (100 Hz).');
 
       const dt = 1 / 100;
       demoTimer = setInterval(() => {
         for (let k = 0; k < 10; k++) {
           demoPhase += dt;
-          const n = () => (Math.random() - 0.5) * 2;
           let ax, ay, az;
+          const noise = () => (Math.random() - 0.5) * 2;
 
           if (demoModeState === 'normal') {
+            // Matched tightly to real Normal signature: 44.6 Hz, X RMS ~0.0155g, Y ~0.0427g, Z ~0.0112g
             const f = 44.6;
-            ax = 0.021 * Math.sin(2 * Math.PI * f * demoPhase) + 0.004 * n();
-            ay = 0.058 * Math.cos(2 * Math.PI * f * demoPhase) + 0.006 * n();
-            az = 1.000 + 0.015 * Math.sin(2 * Math.PI * f * demoPhase) + 0.004 * n();
+            ax = 0.0215 * Math.sin(2 * Math.PI * f * demoPhase) + 0.0025 * noise();
+            ay = 0.0595 * Math.cos(2 * Math.PI * f * demoPhase) + 0.0035 * noise();
+            az = 1.000 + 0.0155 * Math.sin(2 * Math.PI * f * demoPhase) + 0.0025 * noise();
           } else if (demoModeState === 'restrict_airflow') {
+            // Real Restrict Airflow signature: 33.4 Hz, X RMS ~0.0502g, Y ~0.0471g, Z ~0.0391g
             const f = 33.4;
-            ax = 0.070 * Math.sin(2 * Math.PI * f * demoPhase) + 0.012 * n();
-            ay = 0.065 * Math.cos(2 * Math.PI * f * demoPhase) + 0.010 * n();
-            az = 1.000 + 0.054 * Math.sin(2 * Math.PI * f * demoPhase) + 0.010 * n();
+            ax = 0.070 * Math.sin(2 * Math.PI * f * demoPhase) + 0.008 * noise();
+            ay = 0.066 * Math.cos(2 * Math.PI * f * demoPhase) + 0.007 * noise();
+            az = 1.000 + 0.054 * Math.sin(2 * Math.PI * f * demoPhase) + 0.007 * noise();
           } else if (demoModeState === 'loose_screw') {
+            // Real Loose Screw signature: 48.9 Hz + 24.5 Hz mechanical rattle, X RMS ~0.0658g
             const f = 48.9;
-            ax = 0.088 * Math.sin(2 * Math.PI * f * demoPhase) + 0.024 * Math.sin(2 * Math.PI * 24.5 * demoPhase) + 0.018 * n();
-            ay = 0.085 * Math.cos(2 * Math.PI * f * demoPhase) + 0.018 * n();
-            az = 1.000 + 0.066 * Math.sin(2 * Math.PI * f * demoPhase) + 0.016 * n();
+            ax = 0.088 * Math.sin(2 * Math.PI * f * demoPhase) + 0.024 * Math.sin(2 * Math.PI * 24.5 * demoPhase) + 0.014 * noise();
+            ay = 0.086 * Math.cos(2 * Math.PI * f * demoPhase) + 0.014 * noise();
+            az = 1.000 + 0.065 * Math.sin(2 * Math.PI * f * demoPhase) + 0.012 * noise();
           } else {
-            // Unknown Anomaly: severe broadband impact spikes & erratic modulation
-            const burst = Math.sin(2 * Math.PI * 6.5 * demoPhase) > 0.65 ? 0.24 : 0.09;
-            ax = burst * Math.sin(2 * Math.PI * 19.5 * demoPhase) + 0.09 * n();
-            ay = burst * Math.cos(2 * Math.PI * 37.0 * demoPhase) + 0.09 * n();
-            az = 1.000 + burst * Math.sin(2 * Math.PI * 28.0 * demoPhase) + 0.11 * n();
+            // Unknown Anomaly: high-energy broadband shocks & untrained frequencies
+            const spike = Math.random() > 0.88 ? (Math.random() - 0.5) * 0.95 : 0;
+            ax = 0.16 * Math.sin(2 * Math.PI * 17.5 * demoPhase) + 0.11 * Math.sin(2 * Math.PI * 39.2 * demoPhase) + 0.09 * noise() + spike;
+            ay = 0.15 * Math.cos(2 * Math.PI * 21.0 * demoPhase) + 0.09 * noise() - spike * 0.7;
+            az = 1.000 + 0.14 * Math.sin(2 * Math.PI * 14.0 * demoPhase) + 0.08 * noise() + spike * 0.8;
           }
-
           pushSample(ax, ay, az);
         }
       }, 100);
@@ -1783,11 +1962,13 @@
       document.querySelectorAll('#demoSegment .segmented-btn').forEach(b => b.classList.remove('active'));
       btn.classList.add('active');
       demoModeState = btn.dataset.sim;
-      logEvent(`Demo switched to ${btn.textContent}.`);
     });
 
-    // Boot Edge Impulse WASM initialization check
-    window.addEventListener('DOMContentLoaded', initEdgeImpulse);
+    // Initialize Edge Impulse WASM check and default Anomaly UI on load
+    window.addEventListener('DOMContentLoaded', () => {
+      initEdgeImpulse();
+      updateAnomalyCardUI(0.0);
+    });
   </script>
 </body>
 </html>
