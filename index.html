@@ -4,7 +4,6 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>MotorSense — Real-Time Pump Fault Detection</title>
- <script src="https://cdn.jsdelivr.net/npm/chart.js@4.6.4/dist/chart.umd.min.js" crossorigin="anonymous"></script>
   <script src="edge-impulse-standalone.js"></script>
   <style>
     :root {
@@ -299,6 +298,12 @@
       position: relative;
       height: 290px;
       width: 100%;
+    }
+    .chart-wrap canvas,
+    .mini-chart canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
     }
 
     .rms-legend {
@@ -679,7 +684,223 @@
 
   <script>
     // =========================================================
-    // 1. Edge Impulse WebAssembly Runtime Wrapper
+    // 1. Built-in Zero-Dependency HiDPI Canvas Line Chart Engine
+    // =========================================================
+    class MiniLineChart {
+      constructor(canvas, config) {
+        this.canvas = canvas;
+        this.ctx = canvas.getContext('2d');
+        this.data = config.data;
+        this.options = config.options || {};
+      }
+
+      update() {
+        const canvas = this.canvas;
+        const parent = canvas.parentElement;
+        if (!parent) return;
+        const rect = parent.getBoundingClientRect();
+        if (rect.width < 20 || rect.height < 20) return;
+
+        const dpr = window.devicePixelRatio || 1;
+        const w = Math.floor(rect.width);
+        const h = Math.floor(rect.height);
+        const targetW = Math.round(w * dpr);
+        const targetH = Math.round(h * dpr);
+        if (canvas.width !== targetW || canvas.height !== targetH) {
+          canvas.width = targetW;
+          canvas.height = targetH;
+        }
+
+        const ctx = this.ctx;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, w, h);
+
+        const c = themeColors();
+        const fontBase = '-apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+        const datasets = this.data.datasets || [];
+        const labels = this.data.labels || [];
+        const nPts = Math.max(2, labels.length);
+
+        const pad = { top: 28, right: 14, bottom: 42, left: 54 };
+        const plotW = Math.max(10, w - pad.left - pad.right);
+        const plotH = Math.max(10, h - pad.top - pad.bottom);
+
+        // Compute Y range
+        let yMin = this.options.yMin;
+        let yMax = this.options.yMax;
+        if (typeof yMin !== 'number' || typeof yMax !== 'number') {
+          let lo = Infinity, hi = -Infinity;
+          for (const ds of datasets) {
+            for (const v of ds.data) {
+              if (typeof v === 'number' && isFinite(v)) {
+                if (v < lo) lo = v;
+                if (v > hi) hi = v;
+              }
+            }
+          }
+          if (!isFinite(lo) || !isFinite(hi)) {
+            lo = this.options.defaultMin ?? -0.2;
+            hi = this.options.defaultMax ?? 1.2;
+          } else {
+            if (typeof this.options.suggestedMin === 'number') lo = Math.min(lo, this.options.suggestedMin);
+            if (typeof this.options.suggestedMax === 'number') hi = Math.max(hi, this.options.suggestedMax);
+            const span = hi - lo;
+            const margin = span < 1e-4 ? 0.2 : span * 0.12;
+            lo -= margin;
+            hi += margin;
+          }
+          yMin = typeof yMin === 'number' ? yMin : lo;
+          yMax = typeof yMax === 'number' ? yMax : hi;
+        }
+        if (yMax <= yMin) yMax = yMin + 1;
+
+        const xAt = (i) => pad.left + (i / (nPts - 1)) * plotW;
+        const yAt = (v) => pad.top + (1 - (v - yMin) / (yMax - yMin)) * plotH;
+
+        // Legend (centered at top)
+        ctx.font = `600 11px ${fontBase}`;
+        ctx.textBaseline = 'middle';
+        const legendItems = datasets.map(ds => ({
+          label: ds.label || '',
+          color: ds.borderColor || '#0071e3',
+          width: 14 + ctx.measureText(ds.label || '').width
+        }));
+        const gap = 14;
+        const totalLegendW = legendItems.reduce((s, it) => s + it.width, 0) + Math.max(0, legendItems.length - 1) * gap;
+        let lx = Math.max(pad.left, pad.left + (plotW - totalLegendW) / 2);
+        const ly = 11;
+        for (const it of legendItems) {
+          ctx.beginPath();
+          ctx.arc(lx + 4, ly, 4, 0, Math.PI * 2);
+          ctx.fillStyle = it.color;
+          ctx.fill();
+          ctx.fillStyle = c.legend;
+          ctx.textAlign = 'left';
+          ctx.fillText(it.label, lx + 12, ly);
+          lx += it.width + gap;
+        }
+
+        // Horizontal grid & Y ticks
+        const yTicks = 5;
+        ctx.font = `500 10.5px ${fontBase}`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let t = 0; t <= yTicks; t++) {
+          const frac = t / yTicks;
+          const val = yMin + (1 - frac) * (yMax - yMin);
+          const py = pad.top + frac * plotH;
+
+          ctx.strokeStyle = c.grid;
+          ctx.lineWidth = 1;
+          ctx.setLineDash([]);
+          ctx.beginPath();
+          ctx.moveTo(pad.left, py);
+          ctx.lineTo(pad.left + plotW, py);
+          ctx.stroke();
+
+          const span = yMax - yMin;
+          const dec = span < 0.2 ? 3 : span < 2 ? 2 : 1;
+          ctx.fillStyle = c.text;
+          ctx.fillText(val.toFixed(dec), pad.left - 7, py);
+        }
+
+        // X ticks
+        const maxXTicks = this.options.maxXTicks || 7;
+        const step = Math.max(1, Math.floor((nPts - 1) / (maxXTicks - 1)));
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = c.text;
+        for (let i = 0; i < nPts; i += step) {
+          const px = xAt(i);
+          const lbl = labels[i] !== undefined ? String(labels[i]) : '';
+          ctx.fillText(lbl, px, pad.top + plotH + 7);
+        }
+        if ((nPts - 1) % step !== 0 && labels[nPts - 1] !== undefined) {
+          const lastPx = xAt(nPts - 1);
+          const prevPx = xAt(Math.floor((nPts - 1) / step) * step);
+          if (lastPx - prevPx > 32) {
+            ctx.fillText(String(labels[nPts - 1]), lastPx, pad.top + plotH + 7);
+          }
+        }
+
+        // Axis titles
+        ctx.font = `600 11px ${fontBase}`;
+        ctx.fillStyle = c.text;
+        if (this.options.xTitle) {
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'bottom';
+          ctx.fillText(this.options.xTitle, pad.left + plotW / 2, h - 4);
+        }
+        if (this.options.yTitle) {
+          ctx.save();
+          ctx.translate(13, pad.top + plotH / 2);
+          ctx.rotate(-Math.PI / 2);
+          ctx.textAlign = 'center';
+          ctx.textBaseline = 'middle';
+          ctx.fillText(this.options.yTitle, 0, 0);
+          ctx.restore();
+        }
+
+        // Clip to plot area for series drawing
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(pad.left, pad.top - 2, plotW, plotH + 4);
+        ctx.clip();
+
+        for (const ds of datasets) {
+          const pts = [];
+          for (let i = 0; i < ds.data.length; i++) {
+            const v = ds.data[i];
+            if (typeof v === 'number' && isFinite(v)) {
+              pts.push({ i, x: xAt(i), y: yAt(v) });
+            }
+          }
+          if (!pts.length) continue;
+
+          // Optional area fill
+          if (ds.fill && ds.backgroundColor && pts.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pad.top + plotH);
+            for (const p of pts) ctx.lineTo(p.x, p.y);
+            ctx.lineTo(pts[pts.length - 1].x, pad.top + plotH);
+            ctx.closePath();
+            ctx.fillStyle = ds.backgroundColor;
+            ctx.fill();
+          }
+
+          // Line path
+          if (pts.length > 1) {
+            ctx.beginPath();
+            ctx.moveTo(pts[0].x, pts[0].y);
+            for (let k = 1; k < pts.length; k++) ctx.lineTo(pts[k].x, pts[k].y);
+            ctx.strokeStyle = ds.borderColor || '#0071e3';
+            ctx.lineWidth = ds.borderWidth || 1.8;
+            ctx.lineJoin = 'round';
+            ctx.lineCap = 'round';
+            ctx.setLineDash(ds.borderDash || []);
+            ctx.stroke();
+            ctx.setLineDash([]);
+          }
+
+          // Optional points
+          if (ds.pointRadius && ds.pointRadius > 0) {
+            for (const p of pts) {
+              const col = Array.isArray(ds.pointBackgroundColor)
+                ? (ds.pointBackgroundColor[p.i] || ds.borderColor)
+                : (ds.pointBackgroundColor || ds.borderColor);
+              ctx.beginPath();
+              ctx.arc(p.x, p.y, ds.pointRadius, 0, Math.PI * 2);
+              ctx.fillStyle = col;
+              ctx.fill();
+            }
+          }
+        }
+        ctx.restore();
+      }
+    }
+
+    // =========================================================
+    // 2. Edge Impulse WebAssembly Runtime Wrapper
     // =========================================================
     let eiReady = false;
     let windowSamples = 200;
@@ -736,7 +957,7 @@
     }
 
     // =========================================================
-    // 2. App State & Helpers
+    // 3. App State & Helpers
     // =========================================================
     let windowBuf = [];
     let samplesSinceInfer = 0;
@@ -838,45 +1059,36 @@
     }
 
     // =========================================================
-    // 3. Charts Setup (Main 3-Way Chart + Offline Validation)
+    // 4. Charts Setup (Main 3-Way Chart + Offline Validation)
     // =========================================================
-    const mainCtx = document.getElementById('mainChart').getContext('2d');
     const waveLabels = Array.from({ length: 200 }, (_, i) => ((-2.0 + i * 0.01).toFixed(2)) + 's');
     const histLabels = Array.from({ length: 60 }, (_, i) => {
       const sec = -((59 - i) * 0.5);
       return i === 59 ? 'Now' : `${sec.toFixed(0)}s`;
     });
 
-    const mainChart = new Chart(mainCtx, {
-      type: 'line',
+    const mainChart = new MiniLineChart(document.getElementById('mainChart'), {
       data: {
         labels: waveLabels,
         datasets: [
-          { label: 'Acc X (g)', data: [], borderColor: '#0071e3', borderWidth: 1.8, pointRadius: 0, tension: 0.15 },
-          { label: 'Acc Y (g)', data: [], borderColor: '#ff2d55', borderWidth: 1.8, pointRadius: 0, tension: 0.15 },
-          { label: 'Acc Z (g)', data: [], borderColor: '#30d158', borderWidth: 1.8, pointRadius: 0, tension: 0.15 }
+          { label: 'Acc X (g)', data: [], borderColor: '#0071e3', borderWidth: 1.8, pointRadius: 0 },
+          { label: 'Acc Y (g)', data: [], borderColor: '#ff2d55', borderWidth: 1.8, pointRadius: 0 },
+          { label: 'Acc Z (g)', data: [], borderColor: '#30d158', borderWidth: 1.8, pointRadius: 0 }
         ]
       },
       options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { display: true, position: 'top', labels: { usePointStyle: true, boxWidth: 8 } }
-        },
-        scales: {
-          x: {
-            title: { display: true, text: 'Time (seconds)', font: { weight: '600' } },
-            ticks: { maxTicksLimit: 9 },
-            grid: { display: false }
-          },
-          y: {
-            title: { display: true, text: 'Acceleration (g)', font: { weight: '600' } },
-            grid: { color: 'rgba(0,0,0,0.07)' }
-          }
-        }
+        xTitle: 'Time (seconds)',
+        yTitle: 'Acceleration (g)',
+        maxXTicks: 9,
+        defaultMin: -0.2,
+        defaultMax: 1.2
       }
     });
+
+    function padHistory(arr, len, fillVal = null) {
+      const pad = Math.max(0, len - arr.length);
+      return Array(pad).fill(fillVal).concat(arr.slice(-len));
+    }
 
     function switchChart(tab) {
       activeTab = tab;
@@ -889,12 +1101,17 @@
         document.getElementById('chartTitle').textContent = 'Live 3-Axis Vibration Waveform';
         mainChart.data.labels = waveLabels;
         mainChart.data.datasets = [
-          { label: 'Acc X (g)', data: windowBuf.map(s => s[0]), borderColor: '#0071e3', borderWidth: 1.8, pointRadius: 0, tension: 0.15 },
-          { label: 'Acc Y (g)', data: windowBuf.map(s => s[1]), borderColor: '#ff2d55', borderWidth: 1.8, pointRadius: 0, tension: 0.15 },
-          { label: 'Acc Z (g)', data: windowBuf.map(s => s[2]), borderColor: '#30d158', borderWidth: 1.8, pointRadius: 0, tension: 0.15 }
+          { label: 'Acc X (g)', data: windowBuf.map(s => s[0]), borderColor: '#0071e3', borderWidth: 1.8, pointRadius: 0 },
+          { label: 'Acc Y (g)', data: windowBuf.map(s => s[1]), borderColor: '#ff2d55', borderWidth: 1.8, pointRadius: 0 },
+          { label: 'Acc Z (g)', data: windowBuf.map(s => s[2]), borderColor: '#30d158', borderWidth: 1.8, pointRadius: 0 }
         ];
-        mainChart.options.scales.x.title.text = 'Time (seconds)';
-        mainChart.options.scales.y.title.text = 'Acceleration (g)';
+        mainChart.options = {
+          xTitle: 'Time (seconds)',
+          yTitle: 'Acceleration (g)',
+          maxXTicks: 9,
+          defaultMin: -0.2,
+          defaultMax: 1.2
+        };
       } else if (tab === 'rms') {
         document.getElementById('chartTitle').textContent = 'Vibration Severity Trend (Combined AC RMS)';
         mainChart.data.labels = histLabels;
@@ -903,17 +1120,21 @@
             label: 'Combined AC RMS (g)',
             data: padHistory(rmsHistory, 60),
             borderColor: '#0071e3',
-            backgroundColor: 'rgba(0,113,227,0.08)',
+            backgroundColor: 'rgba(0,113,227,0.10)',
             fill: true,
             borderWidth: 2,
-            pointRadius: 4,
-            pointBackgroundColor: padHistory(rmsColors, 60, '#8e8e93'),
-            pointBorderWidth: 0,
-            tension: 0.25
+            pointRadius: 3.5,
+            pointBackgroundColor: padHistory(rmsColors, 60, '#8e8e93')
           }
         ];
-        mainChart.options.scales.x.title.text = 'Time (Latest 60 Windows)';
-        mainChart.options.scales.y.title.text = 'Vibration AC RMS (g)';
+        mainChart.options = {
+          xTitle: 'Time (Latest 60 Windows)',
+          yTitle: 'Vibration AC RMS (g)',
+          maxXTicks: 7,
+          suggestedMin: 0,
+          defaultMin: 0,
+          defaultMax: 0.25
+        };
       } else {
         document.getElementById('chartTitle').textContent = 'K-Means Anomaly Score Trend';
         mainChart.data.labels = histLabels;
@@ -922,11 +1143,10 @@
             label: 'K-Means Anomaly Score',
             data: padHistory(anomHistory, 60),
             borderColor: '#af52de',
-            backgroundColor: 'rgba(175,82,222,0.10)',
+            backgroundColor: 'rgba(175,82,222,0.12)',
             fill: true,
             borderWidth: 2,
-            pointRadius: 3,
-            tension: 0.2
+            pointRadius: 3
           },
           {
             label: 'Alert Threshold',
@@ -937,26 +1157,25 @@
             pointRadius: 0
           }
         ];
-        mainChart.options.scales.x.title.text = 'Time (Latest 60 Windows)';
-        mainChart.options.scales.y.title.text = 'Anomaly Score';
+        mainChart.options = {
+          xTitle: 'Time (Latest 60 Windows)',
+          yTitle: 'Anomaly Score',
+          maxXTicks: 7,
+          suggestedMin: 0,
+          suggestedMax: Math.max(1.0, anomThreshold * 1.25)
+        };
       }
       applyChartTheme();
     }
 
-    function padHistory(arr, len, fillVal = null) {
-      const pad = Math.max(0, len - arr.length);
-      return Array(pad).fill(fillVal).concat(arr.slice(-len));
-    }
-
     // Offline static training curves (50 epochs)
     const epochs = Array.from({ length: 50 }, (_, i) => i + 1);
-    const trainAcc = epochs.map(e => Math.min(1, 0.58 + 0.42 * (1 - Math.exp(-e / 5.5))));
-    const valAcc   = epochs.map(e => Math.min(1, 0.55 + 0.45 * (1 - Math.exp(-e / 6.2))));
+    const trainAcc  = epochs.map(e => Math.min(1, 0.58 + 0.42 * (1 - Math.exp(-e / 5.5))));
+    const valAcc    = epochs.map(e => Math.min(1, 0.55 + 0.45 * (1 - Math.exp(-e / 6.2))));
     const trainLoss = epochs.map(e => +(0.95 * Math.exp(-e / 6.0)).toFixed(3));
     const valLoss   = epochs.map(e => +(1.02 * Math.exp(-e / 6.5)).toFixed(3));
 
-    const accChart = new Chart(document.getElementById('accChart').getContext('2d'), {
-      type: 'line',
+    const accChart = new MiniLineChart(document.getElementById('accChart'), {
       data: {
         labels: epochs,
         datasets: [
@@ -964,19 +1183,10 @@
           { label: 'Validation', data: valAcc, borderColor: '#30d158', borderWidth: 2, borderDash: [4, 3], pointRadius: 0 }
         ]
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: true, position: 'top', labels: { usePointStyle: true, boxWidth: 7 } } },
-        scales: {
-          x: { title: { display: true, text: 'Epoch' }, ticks: { maxTicksLimit: 6 }, grid: { display: false } },
-          y: { title: { display: true, text: 'Accuracy (0–1)' }, min: 0.4, max: 1.05 }
-        }
-      }
+      options: { xTitle: 'Epoch', yTitle: 'Accuracy (0–1)', yMin: 0.4, yMax: 1.05, maxXTicks: 6 }
     });
 
-    const lossChart = new Chart(document.getElementById('lossChart').getContext('2d'), {
-      type: 'line',
+    const lossChart = new MiniLineChart(document.getElementById('lossChart'), {
       data: {
         labels: epochs,
         datasets: [
@@ -984,34 +1194,19 @@
           { label: 'Validation', data: valLoss, borderColor: '#ff3b30', borderWidth: 2, borderDash: [4, 3], pointRadius: 0 }
         ]
       },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        plugins: { legend: { display: true, position: 'top', labels: { usePointStyle: true, boxWidth: 7 } } },
-        scales: {
-          x: { title: { display: true, text: 'Epoch' }, ticks: { maxTicksLimit: 6 }, grid: { display: false } },
-          y: { title: { display: true, text: 'Loss' }, min: 0, max: 1.1 }
-        }
-      }
+      options: { xTitle: 'Epoch', yTitle: 'Loss', yMin: 0, yMax: 1.1, maxXTicks: 6 }
     });
 
     function applyChartTheme() {
-      const c = themeColors();
-      [mainChart, accChart, lossChart].forEach(ch => {
-        ch.options.plugins.legend.labels.color = c.legend;
-        ['x', 'y'].forEach(ax => {
-          ch.options.scales[ax].ticks.color = c.text;
-          ch.options.scales[ax].title.color = c.text;
-          if (ch.options.scales[ax].grid.display !== false) {
-            ch.options.scales[ax].grid.color = c.grid;
-          }
-        });
-        ch.update('none');
-      });
+      mainChart.update();
+      accChart.update();
+      lossChart.update();
     }
 
+    window.addEventListener('resize', applyChartTheme);
+
     // =========================================================
-    // 4. Data Ingestion, Sliding Window & UI Rendering
+    // 5. Data Ingestion, Sliding Window & UI Rendering
     // =========================================================
     function pushSample(ax, ay, az, simResult = null) {
       const now = performance.now();
@@ -1029,7 +1224,7 @@
           mainChart.data.datasets[0].data = windowBuf.map(s => s[0]);
           mainChart.data.datasets[1].data = windowBuf.map(s => s[1]);
           mainChart.data.datasets[2].data = windowBuf.map(s => s[2]);
-          mainChart.update('none');
+          mainChart.update();
         }
       }
 
@@ -1065,6 +1260,7 @@
     }
 
     function renderInference(results, anomaly, totalRms) {
+      if (!results || !results.length) return;
       results.sort((a, b) => b.value - a.value);
       const top = results[0];
       const isAnom = anomaly > anomThreshold;
@@ -1150,16 +1346,17 @@
       if (activeTab === 'rms') {
         mainChart.data.datasets[0].data = padHistory(rmsHistory, 60);
         mainChart.data.datasets[0].pointBackgroundColor = padHistory(rmsColors, 60, '#8e8e93');
-        mainChart.update('none');
+        mainChart.update();
       } else if (activeTab === 'anom') {
         mainChart.data.datasets[0].data = padHistory(anomHistory, 60);
         mainChart.data.datasets[1].data = Array(60).fill(anomThreshold);
-        mainChart.update('none');
+        mainChart.options.suggestedMax = Math.max(1.0, anomThreshold * 1.25);
+        mainChart.update();
       }
     }
 
     // =========================================================
-    // 5. Stop / Reset All Streams
+    // 6. Stop / Reset All Streams
     // =========================================================
     async function stopAll() {
       if (csvTimer) { clearInterval(csvTimer); csvTimer = null; }
@@ -1172,192 +1369,17 @@
       currentState = '';
       persistCount = 0;
 
+      if (activeTab === 'wave') {
+        mainChart.data.datasets[0].data = [];
+        mainChart.data.datasets[1].data = [];
+        mainChart.data.datasets[2].data = [];
+        mainChart.update();
+      }
+
       document.getElementById('heroCard').className = 'card hero';
       document.getElementById('brandDot').className = 'brand-dot';
       document.getElementById('sourcePill').className = 'pill';
       document.getElementById('sourcePill').textContent = 'Idle';
       document.getElementById('statusTitle').textContent = 'Disconnected';
       document.getElementById('statusAction').textContent = 'Connect WT9011DCL-BT50 over Bluetooth, replay a CSV, or click Demo.';
-      document.getElementById('kpiConf').textContent = '--';
-      document.getElementById('kpiRate').textContent = '0 Hz';
-      document.getElementById('kpiFreq').textContent = '-- Hz';
-      document.getElementById('kpiPersist').textContent = '0 windows';
-      document.getElementById('bufPill').textContent = `0 / ${windowSamples}`;
-    }
-
-    document.getElementById('btnStop').onclick = async () => {
-      await stopAll();
-      logEvent('Active data stream stopped.');
-    };
-
-    // =========================================================
-    // 6. Mode A: WitMotion WT9011DCL-BT50 Web Bluetooth (BLE)
-    // =========================================================
-    document.getElementById('btnBle').onclick = async () => {
-      if (!navigator.bluetooth) {
-        logEvent('Web Bluetooth is not supported in this browser. Use Google Chrome or Microsoft Edge.');
-        return;
-      }
-      try {
-        await stopAll();
-        const SERVICE_UUID = '0000ffe5-0000-1000-8000-00805f9a34fb';
-        const READ_UUID    = '0000ffe4-0000-1000-8000-00805f9a34fb';
-        bleDevice = await navigator.bluetooth.requestDevice({
-          acceptAllDevices: true,
-          optionalServices: [SERVICE_UUID]
-        });
-        bleDevice.addEventListener('gattserverdisconnected', () => {
-          logEvent('WT9011DCL-BT50 disconnected.');
-          document.getElementById('sourcePill').textContent = 'Disconnected';
-        });
-
-        const server = await bleDevice.gatt.connect();
-        const service = await server.getPrimaryService(SERVICE_UUID);
-        const char = await service.getCharacteristic(READ_UUID);
-        await char.startNotifications();
-
-        const pill = document.getElementById('sourcePill');
-        pill.textContent = `Live BLE · ${bleDevice.name || 'WT9011DCL-BT50'}`;
-        pill.className = 'pill normal';
-        logEvent(`Connected via BLE to ${bleDevice.name || 'WT9011DCL-BT50'}.`);
-
-        char.addEventListener('characteristicvaluechanged', (e) => {
-          const dv = e.target.value;
-          for (let i = 0; i <= dv.byteLength - 8; i++) {
-            if (dv.getUint8(i) === 0x55 && dv.getUint8(i + 1) === 0x61) {
-              const ax = dv.getInt16(i + 2, true) / 32768 * 16;
-              const ay = dv.getInt16(i + 4, true) / 32768 * 16;
-              const az = dv.getInt16(i + 6, true) / 32768 * 16;
-              pushSample(ax, ay, az);
-              i += 19;
-            }
-          }
-        });
-      } catch (err) {
-        logEvent('BLE Error: ' + err.message);
-      }
-    };
-
-    // =========================================================
-    // 7. Mode B: CSV File Replay (Cleaned or Raw WitMotion CSV)
-    // =========================================================
-    document.getElementById('csvInput').onchange = async (e) => {
-      const file = e.target.files[0];
-      if (!file) return;
-      await stopAll();
-      const text = await file.text();
-      const lines = text.trim().split(/\r?\n/);
-      const headers = lines[0].replace(/^\uFEFF/, '').split(',').map(h => h.trim().toLowerCase());
-      const ix = headers.findIndex(h => h.includes('accx') || h.includes('acceleration x'));
-      const iy = headers.findIndex(h => h.includes('accy') || h.includes('acceleration y'));
-      const iz = headers.findIndex(h => h.includes('accz') || h.includes('acceleration z'));
-
-      const rows = [];
-      for (let i = 1; i < lines.length; i++) {
-        const cols = lines[i].split(',');
-        const x = parseFloat(cols[ix]), y = parseFloat(cols[iy]), z = parseFloat(cols[iz]);
-        if (!isNaN(x) && !isNaN(y) && !isNaN(z)) rows.push([x, y, z]);
-      }
-      if (!rows.length) {
-        logEvent(`Could not read acceleration columns from ${file.name}.`);
-        return;
-      }
-
-      const pill = document.getElementById('sourcePill');
-      pill.textContent = `CSV Replay · ${file.name}`;
-      pill.className = 'pill normal';
-      logEvent(`Replaying ${file.name} (${rows.length} samples at 100 Hz).`);
-
-      let idx = 0;
-      csvTimer = setInterval(() => {
-        for (let k = 0; k < 10; k++) {
-          const r = rows[idx];
-          pushSample(r[0], r[1], r[2]);
-          idx = (idx + 1) % rows.length;
-        }
-      }, 100);
-      e.target.value = '';
-    };
-
-    // =========================================================
-    // 8. Mode C: Interactive UI Demo Simulation
-    // =========================================================
-    function setDemoState(state) {
-      demoMode = state;
-      logEvent(`Demo simulation switched to: ${state.toUpperCase()}`);
-    }
-
-    document.getElementById('btnDemo').onclick = async () => {
-      await stopAll();
-      demoMode = 'normal';
-      demoPhase = 0;
-      document.getElementById('demoBar').classList.add('show');
-      const pill = document.getElementById('sourcePill');
-      pill.textContent = 'Demo Simulation';
-      pill.className = 'pill';
-      logEvent('Started interactive UI Demo mode.');
-
-      demoTimer = setInterval(() => {
-        for (let k = 0; k < 10; k++) {
-          demoPhase += 0.01;
-          const n = () => (Math.random() - 0.5) * 0.008;
-          let ax, ay, az, sim;
-          if (demoMode === 'normal') {
-            ax = 0.028 * Math.sin(2 * Math.PI * 45.7 * demoPhase) + n();
-            ay = -0.014 + 0.045 * Math.sin(2 * Math.PI * 45.7 * demoPhase) + n();
-            az = 1.0 + 0.012 * Math.sin(2 * Math.PI * 45.7 * demoPhase) + n();
-            sim = { results: [{ label: 'NORMAL', value: 0.99 }, { label: 'RESTRICT_AIRFLOW', value: 0.01 }, { label: 'LOOSE_SCREW', value: 0.00 }], anomaly: 0.06 };
-          } else if (demoMode === 'restrict_airflow') {
-            ax = 0.042 * Math.sin(2 * Math.PI * 42.5 * demoPhase) + 0.015 * Math.sin(2 * Math.PI * 16.0 * demoPhase) + n();
-            ay = -0.015 + 0.048 * Math.sin(2 * Math.PI * 42.5 * demoPhase) + n();
-            az = 1.0 + 0.032 * Math.sin(2 * Math.PI * 16.0 * demoPhase) + n();
-            sim = { results: [{ label: 'RESTRICT_AIRFLOW', value: 0.98 }, { label: 'NORMAL', value: 0.02 }, { label: 'LOOSE_SCREW', value: 0.00 }], anomaly: 0.14 };
-          } else if (demoMode === 'loose_screw') {
-            ax = 0.092 * Math.sin(2 * Math.PI * 49.2 * demoPhase) + n() * 2;
-            ay = -0.014 + 0.030 * Math.sin(2 * Math.PI * 49.2 * demoPhase) + n();
-            az = 1.0 + 0.082 * Math.sin(2 * Math.PI * 49.2 * demoPhase) + n() * 2;
-            sim = { results: [{ label: 'LOOSE_SCREW', value: 0.99 }, { label: 'RESTRICT_AIRFLOW', value: 0.01 }, { label: 'NORMAL', value: 0.00 }], anomaly: 0.19 };
-          } else {
-            ax = 0.16 * Math.sin(2 * Math.PI * 24.0 * demoPhase) + (Math.random() - 0.5) * 0.12;
-            ay = 0.14 * Math.cos(2 * Math.PI * 13.0 * demoPhase) + (Math.random() - 0.5) * 0.12;
-            az = 1.0 + 0.15 * Math.sin(2 * Math.PI * 31.0 * demoPhase) + (Math.random() - 0.5) * 0.12;
-            sim = { results: [{ label: 'LOOSE_SCREW', value: 0.44 }, { label: 'RESTRICT_AIRFLOW', value: 0.36 }, { label: 'NORMAL', value: 0.20 }], anomaly: 1.42 };
-          }
-          pushSample(ax, ay, az, sim);
-        }
-      }, 100);
-    };
-
-    // =========================================================
-    // 9. Controls: Anomaly Slider, Validation Toggle & Theme
-    // =========================================================
-    document.getElementById('anomSlider').oninput = (e) => {
-      anomThreshold = parseFloat(e.target.value);
-      document.getElementById('threshVal').textContent = anomThreshold.toFixed(2);
-      if (activeTab === 'anom') {
-        mainChart.data.datasets[1].data = Array(60).fill(anomThreshold);
-        mainChart.update('none');
-      }
-    };
-
-    function toggleValidation() {
-      const body = document.getElementById('valBody');
-      const btn = document.getElementById('btnToggleVal');
-      body.classList.toggle('hidden');
-      btn.textContent = body.classList.contains('hidden') ? 'Show' : 'Hide';
-    }
-
-    document.getElementById('btnTheme').onclick = () => {
-      const html = document.documentElement;
-      const isDark = html.getAttribute('data-theme') === 'dark';
-      html.setAttribute('data-theme', isDark ? 'light' : 'dark');
-      document.getElementById('btnTheme').textContent = isDark ? 'Dark' : 'Light';
-      applyChartTheme();
-    };
-
-    // Boot
-    applyChartTheme();
-    initEI();
-  </script>
-</body>
-</html>
+      document.getElementById('kpiConf').textContent = '--
